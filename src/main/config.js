@@ -16,6 +16,9 @@ const DEFAULTS = {
   projectRoots: ['~/Projects', '~/code', '~/src', '~'],
   fullscreen: 'auto', // true | false | "auto" (fullscreen when launched from Steam)
   fontSize: 15,
+  // Starting theme, one of Zed's: One Dark, One Light, Ayu Dark, Ayu Mirage, Ayu Light,
+  // Gruvbox Dark, Gruvbox Light. Changing it on Home (More → theme) is remembered over this.
+  theme: 'One Dark',
   // Read the Deck's controller directly (hidraw), so trackpads and back grips work and
   // Steam's controller layout doesn't matter. false: use the browser Gamepad API only.
   directInput: true,

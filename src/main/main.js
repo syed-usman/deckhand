@@ -147,7 +147,7 @@ function createProject(spoken) {
 }
 
 // ---------------------------------------------------------------- sessions
-function createSession({ cwd, cols, rows, kind, resume }) {
+function createSession({ cwd, cols, rows, kind, resume, teleport }) {
   // kind "shell": a plain login shell (install/sign in to Claude Code, git, anything else).
   const resolved = kind === 'shell' ? { argv: [process.env.SHELL || '/bin/bash', '-l'], env: childEnv() } : resolveClaude();
   if (!resolved) return { error: 'claude-not-found', command: config.claudeCommand.join(' ') };
@@ -159,6 +159,8 @@ function createSession({ cwd, cols, rows, kind, resume }) {
     cwd = r.cwd;
     resolved.argv = [...resolved.argv, ...r.args];
   }
+  // teleport: Claude Code's own picker of your cloud sessions (claude.ai/code), pulled down here.
+  if (teleport && kind !== 'shell' && !resume) resolved.argv = [...resolved.argv, '--teleport'];
   const dir = expand(cwd || '~');
   const id = nextId++;
   const child = spawn('python3', [BRIDGE, String(cols | 0 || 120), String(rows | 0 || 36), ...resolved.argv], {

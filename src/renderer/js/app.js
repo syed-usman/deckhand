@@ -3,6 +3,7 @@ import { Input } from './gamepad.js';
 import { sfx, setSoundEnabled } from './fx.js';
 import { Voice } from './voice.js';
 import { deckMap, STEPS } from './tutorial.js';
+import { THEMES } from './themes.js';
 
 const deck = window.deck || (await import('./mock-bridge.js')).createMockDeck();
 const $ = (id) => document.getElementById(id);
@@ -22,7 +23,8 @@ const S = {
   rpadLock: false,
   circ: { prev: null, t: 0, acc: 0, homeAcc: 0, tutAcc: 0, hideAt: 0 },
   selectCombo: false,
-  fontSize: config.fontSize || 15,
+  fontSize: +(localStorage.getItem('deckhand.fontSize') || 0) || config.fontSize || 15,
+  theme: localStorage.getItem('deckhand.theme') || config.theme || 'One Dark',
   comp: { listening: false, busy: false, fresh: false, purpose: 'prompt', target: null, key: 'R2' },
   tut: { i: 0, got: new Set(), busy: false, listening: false, voiceFailed: false },
   wheelPractice: false,
@@ -47,12 +49,35 @@ const tilde = (p) => String(p || '').replace(/^\/home\/[^/]+|^\/var\/home\/[^/]+
 
 // ------------------------------------------------------------------ terminal theme
 // Zed "One Dark" terminal colours (black lifted a little so it stays visible on the background).
-const THEME = {
-  background: '#282c34', foreground: '#abb2bf', cursor: '#74ade8', cursorAccent: '#282c34',
-  selectionBackground: '#74ade83d',
-  black: '#3f4451', red: '#e06c75', green: '#98c379', yellow: '#e5c07b', blue: '#61afef', magenta: '#c678dd', cyan: '#56b6c2', white: '#abb2bf',
-  brightBlack: '#636d83', brightRed: '#ea858b', brightGreen: '#aad581', brightYellow: '#ffd885', brightBlue: '#85c1ff', brightMagenta: '#d398eb', brightCyan: '#6ed5de', brightWhite: '#fafafa',
-};
+// Appearance: Zed's themes and the text size, chosen on Home (More) and remembered.
+function themeByName(n) { return THEMES.find((t) => t.name === n) || THEMES[0]; }
+function hex(c) { const v = parseInt(String(c).slice(1, 7), 16); return [v >> 16, (v >> 8) & 255, v & 255]; }
+function near(a, b) { const x = hex(a), y = hex(b); return Math.abs(x[0] - y[0]) + Math.abs(x[1] - y[1]) + Math.abs(x[2] - y[2]) < 60; }
+function termTheme(t) {
+  const x = { ...t.term };
+  // Some themes give ANSI black the background colour: lift it so dim text stays readable.
+  if (near(x.black, x.background)) x.black = near(x.brightBlack, x.background) ? x.foreground : x.brightBlack;
+  if (near(x.white, x.background)) x.white = x.foreground;
+  if (near(x.brightWhite, x.background)) x.brightWhite = x.foreground;
+  return x;
+}
+function applyTheme(name, announce = false) {
+  const t = themeByName(name);
+  S.theme = t.name;
+  const root = document.documentElement.style;
+  for (const [k, v] of Object.entries(t.ui)) root.setProperty(`--${k}`, v);
+  root.setProperty('--strong', t.light ? '#000000' : '#ffffff');
+  document.body.classList.toggle('light', t.light);
+  for (const s of S.sessions) s.term.options.theme = termTheme(t);
+  try { localStorage.setItem('deckhand.theme', t.name); } catch { /* private mode */ }
+  if (announce) toast(`Theme: ${t.name}`);
+}
+function cycleTheme(dir) {
+  const i = THEMES.findIndex((t) => t.name === S.theme);
+  applyTheme(THEMES[(i + dir + THEMES.length) % THEMES.length].name, true);
+}
+
+applyTheme(S.theme);
 
 // ------------------------------------------------------------------ sessions
 const KEYS = { ENTER: '\r', ESC: '\x1b', TAB: '\t', SHIFT_TAB: '\x1b[Z' };
@@ -64,7 +89,7 @@ function arrowSeq(s, dir) {
   return (app ? '\x1bO' : '\x1b[') + ARROWS[dir];
 }
 
-async function openSession({ cwd, kind = 'claude', prompt, thread } = {}) {
+async function openSession({ cwd, kind = 'claude', prompt, thread, teleport } = {}) {
   const pane = document.createElement('div');
   pane.className = 'term-pane';
   const host = document.createElement('div');
@@ -83,7 +108,7 @@ async function openSession({ cwd, kind = 'claude', prompt, thread } = {}) {
     allowProposedApi: true,
     scrollback: 20000,
     smoothScrollDuration: 60,
-    theme: THEME,
+    theme: termTheme(themeByName(S.theme)),
     // Links Claude prints as terminal hyperlinks (OSC 8): tap or click to open in the browser.
     linkHandler: { activate: (_e, uri) => openLink(uri), allowNonHttpProtocols: false },
   });
@@ -102,7 +127,7 @@ async function openSession({ cwd, kind = 'claude', prompt, thread } = {}) {
   await document.fonts.ready;
   fit.fit();
 
-  const res = await deck.createSession({ cwd, kind, cols: term.cols, rows: term.rows, resume: thread ? { id: thread.id, file: thread.file } : undefined });
+  const res = await deck.createSession({ cwd, kind, cols: term.cols, rows: term.rows, resume: thread ? { id: thread.id, file: thread.file } : undefined, teleport: !!teleport });
   if (!res || res.error) {
     term.dispose();
     pane.remove();
@@ -112,7 +137,7 @@ async function openSession({ cwd, kind = 'claude', prompt, thread } = {}) {
     return null;
   }
   const short = (t) => (t.length > 28 ? `${t.slice(0, 27)}…` : t);
-  const s = { id: res.id, name: kind === 'shell' ? `shell · ${res.name}` : thread ? short(thread.title) : res.name, threadId: thread?.id, title: thread?.title, cwd: res.cwd, kind, term, fit, pane, status: 'idle', scanTimer: 0, scroll: 0, lastPrompt: '', pending: prompt || '', pendingTimer: 0, ask: null };
+  const s = { id: res.id, name: kind === 'shell' ? `shell · ${res.name}` : thread ? short(thread.title) : teleport ? 'cloud session' : res.name, threadId: thread?.id, title: thread?.title, cwd: res.cwd, kind, term, fit, pane, status: 'idle', scanTimer: 0, scroll: 0, lastPrompt: '', pending: prompt || '', pendingTimer: 0, ask: null };
   term.onData((d) => deck.write(s.id, d));
   term.onResize(({ cols, rows }) => deck.resize(s.id, cols, rows));
   term.onBell(() => { if (active() !== s) toast(`${s.name} wants your attention`); pad.rumble(0.5, 0.7, 160); sfx('ask'); });
@@ -261,6 +286,7 @@ function sendText(text, submit = true, s = active()) {
 function setFont(delta) {
   S.fontSize = Math.max(10, Math.min(24, S.fontSize + delta));
   for (const s of S.sessions) { s.term.options.fontSize = S.fontSize; s.fit.fit(); }
+  try { localStorage.setItem('deckhand.fontSize', String(S.fontSize)); } catch { /* private mode */ }
   toast(`Text size ${S.fontSize}`);
 }
 
@@ -341,7 +367,7 @@ function renderHud() {
       left = `${S.sessions.length} open · ${threads.length} recent`;
       hints = it?.kind === 'thread'
         ? [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', 'continue', 'A'), hint('R2', 'continue and say…', 'R2'), hint('X', 'new here', 'X'), hint('Y', 'changes', 'Y'), S.sessions.length ? hint('B', 'back', 'B') : '']
-        : [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', it?.kind === 'project' ? 'new conversation' : 'open', 'A'), it?.cwd ? hint('Y', 'changes', 'Y') : '', it?.cwd ? hint('X', 'shell here', 'X') : '', hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : ''];
+        : [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', it?.kind === 'project' ? 'new conversation' : it?.kind === 'theme' ? 'next theme' : it?.kind === 'textsize' ? 'bigger' : 'open', 'A'), it?.kind === 'theme' || it?.kind === 'textsize' ? hint('X', it.kind === 'theme' ? 'previous' : 'smaller', 'X') : '', it?.cwd ? hint('Y', 'changes', 'Y') : '', it?.cwd ? hint('X', 'shell here', 'X') : '', hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : ''];
       break;
     }
     case 'changes':
@@ -465,7 +491,7 @@ function closeOverlay(toSession = false) {
 // ------------------------------------------------------------------ home
 let projects = [];
 let threads = [];
-const SECTION = { session: 'Open now', thread: 'Recent conversations', project: 'Projects', new: 'Start', shell: 'Start', tutorial: 'More', config: 'More', fullscreen: 'More', quit: 'More' };
+const SECTION = { session: 'Open now', thread: 'Recent conversations', cloud: 'Recent conversations', project: 'Projects', new: 'Start', shell: 'Start', tutorial: 'More', config: 'More', fullscreen: 'More', quit: 'More' };
 const base = (p) => String(p || '').split('/').filter(Boolean).pop() || p;
 
 // Continues a saved conversation, or switches to it if it is already open.
@@ -481,6 +507,7 @@ function homeItems() {
   const liveThreads = new Set(S.sessions.map((s) => s.threadId).filter(Boolean));
   const items = S.sessions.map((s, i) => ({ kind: 'session', i, name: s.name, cwd: s.cwd, status: s.status, session: s }));
   for (const t of threads) if (!liveThreads.has(t.id)) items.push({ kind: 'thread', name: t.title, cwd: t.cwdExists ? t.cwd : '', thread: t, mtime: t.mtime });
+  items.push({ kind: 'cloud', name: '☁ cloud sessions…', about: 'Your Claude Code sessions from the cloud (claude.ai/code, or started from the Claude app on another device). Claude Code lists them; pick one with the D-pad and A to pull it down here and continue it. Ordinary claude.ai chats are not Claude Code sessions, so they don’t appear.' });
   // Projects: git repositories in the project folders, plus folders recent conversations ran in.
   const seen = new Set(live);
   const folders = [...projects.map((p) => ({ name: p.name, path: p.path, git: p.git, mtime: p.mtime }))];
@@ -490,6 +517,8 @@ function homeItems() {
   items.push(
     { kind: 'new', name: '+ new project', end: `say its name ${glyph('R2')}`, about: 'Hold R2 and say a name, like “space game”. Deckhand creates the folder in your projects folder and starts Claude Code in it.' },
     { kind: 'shell', name: '› shell', about: 'A plain shell in your home folder: install or sign in to Claude Code, use git, anything else.' },
+    { kind: 'theme', name: '◐ theme', end: S.theme, about: 'Zed’s built-in themes. <b>A</b> or <b>→</b>: next theme · <b>X</b> or <b>←</b>: previous. It changes as you press, and Deckhand remembers it.' },
+    { kind: 'textsize', name: 'Aa text size', end: String(S.fontSize), about: 'Size of the terminal text. <b>A</b> or <b>→</b>: bigger · <b>X</b> or <b>←</b>: smaller. In a session, hold <b>⧉</b> and press up or down.' },
     { kind: 'tutorial', name: '? controls tour', about: 'The two-minute tour of every control.' },
     { kind: 'config', name: '⚙ settings file', about: `Opens ${esc(config.configPath || 'config.json')} in your text editor. Restart Deckhand after editing.` },
     { kind: 'fullscreen', name: '⛶ toggle fullscreen' },
@@ -642,7 +671,10 @@ async function activateHome(alt = false) {
   }
   if (it.kind === 'new') { newProject(); return; }
   if (it.kind === 'tutorial') { startTutorial(); return; }
+  if (it.kind === 'theme') { cycleTheme(alt ? -1 : 1); renderHome(false); return; }
+  if (it.kind === 'textsize') { setFont(alt ? -1 : 1); renderHome(false); return; }
   if (it.kind === 'shell') { closeOverlay(true); await openSession({ cwd: '~', kind: 'shell' }); return; }
+  if (it.kind === 'cloud') { closeOverlay(true); await openSession({ cwd: '~', teleport: true }); return; }
   if (it.kind === 'config') { deck.openConfig(); toast('Opened the settings file. Restart Deckhand after editing.'); return; }
   if (it.kind === 'fullscreen') { deck.toggleFullscreen(); return; }
   if (it.kind === 'quit') deck.quit();
@@ -1196,7 +1228,9 @@ function overlayDown(b) {
   switch (S.overlay) {
     case 'home': {
       const it = homeItems()[S.focus];
-      if (b === 'A') activateHome();
+      if (it?.kind === 'theme' && ['A', 'X', 'LEFT', 'RIGHT'].includes(b)) { cycleTheme(b === 'A' || b === 'RIGHT' ? 1 : -1); renderHome(false); }
+      else if (it?.kind === 'textsize' && ['A', 'X', 'LEFT', 'RIGHT'].includes(b)) { setFont(b === 'A' || b === 'RIGHT' ? 1 : -1); renderHome(false); }
+      else if (b === 'A') activateHome();
       else if (b === 'X' && it?.cwd) activateHome(true);
       else if ((b === 'Y' || b === 'L5') && it?.cwd) openChanges(it.cwd);
       else if (TALK.has(b)) startTalk(b);
