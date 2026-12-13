@@ -46,5 +46,4 @@ echo "Installed: $APPS/Deckhand.AppImage"
 echo
 echo "Next:"
 echo "  1. Steam (Desktop Mode) > Games > Add a Non-Steam Game to My Library > tick Deckhand."
-echo "  2. In Steam, Deckhand > Controller settings > template 'Gamepad with Mouse Trackpad'."
 echo "  3. Need Claude Code? Open Deckhand > Shell, run: curl -fsSL https://claude.ai/install.sh | bash"
