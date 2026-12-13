@@ -16,6 +16,7 @@ copy('@xterm/xterm/css/xterm.css', 'xterm/xterm.css');
 copy('@xterm/addon-fit/lib/addon-fit.js', 'xterm/addon-fit.js');
 copy('@xterm/addon-webgl/lib/addon-webgl.js', 'xterm/addon-webgl.js');
 copy('@xterm/addon-unicode11/lib/addon-unicode11.js', 'xterm/addon-unicode11.js');
+copy('@xterm/addon-web-links/lib/addon-web-links.js', 'xterm/addon-web-links.js');
 
 for (const font of ['inter', 'jetbrains-mono', 'lilex']) {
   copy(`@fontsource-variable/${font}/index.css`, `fonts/${font}/index.css`);

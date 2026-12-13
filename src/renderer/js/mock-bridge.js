@@ -125,5 +125,6 @@ export function createMockDeck() {
     quit: () => {},
     toggleFullscreen: () => document.documentElement.requestFullscreen?.(),
     openConfig: () => {},
+    openUrl: (u) => console.log('open', u),
   };
 }

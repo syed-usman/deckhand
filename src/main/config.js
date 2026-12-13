@@ -21,6 +21,9 @@ const DEFAULTS = {
   directInput: true,
   // Left trackpad: trace circles to scroll. Lines per full circle; negative flips direction.
   circleScrollLines: 36,
+  // Browser for links and Claude's sign-in page, e.g. ["flatpak", "run", "com.google.Chrome"].
+  // Empty: the system default (xdg-open).
+  browser: [],
   rumble: true,
   sounds: true,
   voice: {

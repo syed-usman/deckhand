@@ -84,7 +84,11 @@ async function openSession({ cwd, kind = 'claude', prompt, thread } = {}) {
     scrollback: 20000,
     smoothScrollDuration: 60,
     theme: THEME,
+    // Links Claude prints as terminal hyperlinks (OSC 8): tap or click to open in the browser.
+    linkHandler: { activate: (_e, uri) => openLink(uri), allowNonHttpProtocols: false },
   });
+  // Plain URLs, including long ones that wrap over several lines (Claude's sign-in link).
+  if (window.WebLinksAddon) term.loadAddon(new WebLinksAddon.WebLinksAddon((_e, uri) => openLink(uri)));
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.loadAddon(new Unicode11Addon.Unicode11Addon());
@@ -115,6 +119,12 @@ async function openSession({ cwd, kind = 'claude', prompt, thread } = {}) {
   S.sessions.push(s);
   activate(S.sessions.length - 1);
   return s;
+}
+
+function openLink(uri) {
+  if (!/^https?:\/\//i.test(uri)) return;
+  deck.openUrl(uri);
+  toast('Opening the link in your browser…');
 }
 
 function byId(id) { return S.sessions.find((s) => s.id === id); }

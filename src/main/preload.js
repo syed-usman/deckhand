@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('deck', {
   quit: () => ipcRenderer.send('app:quit'),
   toggleFullscreen: () => ipcRenderer.send('app:toggle-fullscreen'),
   openConfig: () => ipcRenderer.send('app:open-config'),
+  openUrl: (url) => ipcRenderer.send('app:open-url', String(url)),
   diag: (line) => ipcRenderer.send('diag:log', String(line).slice(0, 2000)),
   selftestDone: (report) => ipcRenderer.send('selftest:done', report),
 });

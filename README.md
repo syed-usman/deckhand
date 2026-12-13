@@ -94,6 +94,7 @@ Already have Claude Code inside a distrobox or toolbox? Point Deckhand at it (se
   "claudeCommand": ["claude"],              // or ["distrobox", "enter", "dev", "--", "claude"]
   "claudeArgs": [],                         // extra CLI flags for every session
   "projectRoots": ["~/Projects", "~/code"], // folders listed on the Home screen
+  "browser": ["flatpak", "run", "com.google.Chrome"], // links and sign-in; [] = system default
   "fullscreen": "auto",                     // true, false, or "auto" (when launched from Steam)
   "fontSize": 15,
   "directInput": true,                      // read the Deck's controller directly (trackpads, back grips)

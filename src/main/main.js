@@ -46,12 +46,46 @@ function extraPath() {
   ];
 }
 
+// Removes what the AppImage runtime adds to the environment, so programs Deckhand starts
+// (claude, shells, the browser) see the system as it is rather than the AppImage's bundled copy.
+function cleanEnv(env) {
+  const dir = env.APPDIR;
+  for (const k of ['APPDIR', 'APPIMAGE', 'ARGV0', 'OWD', 'LD_LIBRARY_PATH', 'LD_PRELOAD', 'GSETTINGS_SCHEMA_DIR',
+    'GIO_MODULE_DIR', 'GDK_PIXBUF_MODULE_FILE', 'GTK_PATH', 'QT_PLUGIN_PATH', 'PYTHONHOME', 'PYTHONPATH', 'PERLLIB',
+    'ELECTRON_RUN_AS_NODE', 'CHROME_DESKTOP']) delete env[k];
+  if (dir) {
+    for (const k of ['PATH', 'XDG_DATA_DIRS']) {
+      if (env[k]) env[k] = env[k].split(':').filter((p) => p && !p.startsWith(dir)).join(':');
+    }
+  }
+  if (!env.XDG_DATA_DIRS) env.XDG_DATA_DIRS = '/usr/local/share:/usr/share';
+  if (!env.XDG_DATA_DIRS.includes('flatpak')) {
+    env.XDG_DATA_DIRS = `${path.join(os.homedir(), '.local/share/flatpak/exports/share')}:/var/lib/flatpak/exports/share:${env.XDG_DATA_DIRS}`;
+  }
+  return env;
+}
+
+function browserCommand() {
+  return Array.isArray(config.browser) && config.browser.length ? config.browser.map(String) : ['xdg-open'];
+}
+
+// Opens a web link in the user's browser.
+function openUrl(url) {
+  if (!/^https?:\/\//i.test(String(url))) return;
+  const [cmd, ...args] = browserCommand();
+  try {
+    const child = spawn(cmd, [...args, url], { env: cleanEnv({ ...process.env }), detached: true, stdio: 'ignore' });
+    child.on('error', () => shell.openExternal(url));
+    child.unref();
+  } catch { shell.openExternal(url); }
+}
+
 function childEnv() {
-  const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', DECKHAND: '1' };
+  const env = { ...cleanEnv({ ...process.env }), TERM: 'xterm-256color', COLORTERM: 'truecolor', DECKHAND: '1' };
+  // Programs that open a browser themselves (Claude Code's sign-in) use $BROWSER when set.
+  if (config.browser?.length) env.BROWSER = config.browser.join(' ');
   env.PATH = [...extraPath(), env.PATH || '/usr/bin:/bin'].join(path.delimiter);
   // Electron sets these for itself; they confuse child processes.
-  delete env.ELECTRON_RUN_AS_NODE;
-  delete env.CHROME_DESKTOP;
   return env;
 }
 
@@ -142,6 +176,7 @@ function createSession({ cwd, cols, rows, kind, resume }) {
 
 ipcMain.handle('config:get', () => ({ ...config, configPath: configPath(), claudeFound: !!resolveClaude(), home: os.homedir() }));
 ipcMain.handle('projects:list', () => listProjects());
+ipcMain.on('app:open-url', (_e, url) => openUrl(url));
 ipcMain.handle('threads:list', () => { try { return threads.list(config.recentConversations || 12); } catch { return []; } });
 ipcMain.handle('session:create', (_e, opts) => createSession(opts || {}));
 ipcMain.handle('projects:create', (_e, spoken) => createProject(spoken));
@@ -224,8 +259,8 @@ function createWindow() {
   });
   win.removeMenu();
   // Never navigate away from the app; open links in the system browser.
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
+  win.webContents.setWindowOpenHandler(({ url }) => { openUrl(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://')) { e.preventDefault(); openUrl(url); } });
   const voiceSample = SELFTEST && process.env.DECKHAND_SELFTEST_VOICE ? `&voice=${encodeURIComponent(process.env.DECKHAND_SELFTEST_VOICE)}` : '';
   const mic = SELFTEST && process.env.DECKHAND_SELFTEST_MIC ? '&mic=1' : '';
   win.loadURL('app://deckhand/src/renderer/index.html' + (SELFTEST ? `?selftest=1${voiceSample}${mic}` : ''));
