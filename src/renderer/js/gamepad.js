@@ -1,5 +1,6 @@
 // Gamepad + keyboard input -> semantic button events.
-// Uses the W3C "standard" mapping, which Steam Input presents for the Deck's built-in controls.
+// Uses the W3C "standard" mapping when Chromium provides it, and the raw xpad layout of
+// Steam's virtual controller otherwise.
 
 export const BUTTONS = ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'SELECT', 'START', 'L3', 'R3', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'GUIDE'];
 const REPEATABLE = new Set(['UP', 'DOWN', 'LEFT', 'RIGHT']);
@@ -22,6 +23,7 @@ export class Input {
     this.held = new Map();          // name -> { since, next }
     this.axes = { lx: 0, ly: 0, rx: 0, ry: 0, l2: 0, r2: 0 };
     this.connected = false;
+    this._trigSeen = new Set();
     this.keyHeld = new Set();
     this.onConnectChange = null;
     window.addEventListener('gamepadconnected', () => this._setConnected(true));
@@ -66,16 +68,41 @@ export class Input {
     this._setConnected(!!p);
     if (p) {
       const dz = (v) => (Math.abs(v) < DEADZONE ? 0 : v);
-      this.axes.lx = dz(p.axes[0] || 0);
-      this.axes.ly = dz(p.axes[1] || 0);
-      this.axes.rx = dz(p.axes[2] || 0);
-      this.axes.ry = dz(p.axes[3] || 0);
-      this.axes.l2 = p.buttons[6]?.value || 0;
-      this.axes.r2 = p.buttons[7]?.value || 0;
       const state = {};
-      BUTTONS.forEach((name, i) => { state[name] = !!p.buttons[i]?.pressed; });
-      state.L2 = this.axes.l2 > 0.45 || state.L2;
-      state.R2 = this.axes.r2 > 0.45 || state.R2;
+      if (p.mapping === 'standard') {
+        this.axes.lx = dz(p.axes[0] || 0);
+        this.axes.ly = dz(p.axes[1] || 0);
+        this.axes.rx = dz(p.axes[2] || 0);
+        this.axes.ry = dz(p.axes[3] || 0);
+        this.axes.l2 = p.buttons[6]?.value || 0;
+        this.axes.r2 = p.buttons[7]?.value || 0;
+        BUTTONS.forEach((name, i) => { state[name] = !!p.buttons[i]?.pressed; });
+      } else {
+        // Raw Linux xpad layout (Steam's virtual "X-Box 360 pad" when Chromium has no
+        // mapping for it): axes lx, ly, LT, rx, ry, RT, hatX, hatY; triggers rest at -1.
+        const a = p.axes, b = p.buttons;
+        const trig = (i) => {
+          const v = a[i];
+          if (v === undefined) return 0;
+          if (v < -0.5) this._trigSeen.add(i);
+          return this._trigSeen.has(i) ? (v + 1) / 2 : 0;
+        };
+        this.axes.lx = dz(a[0] || 0);
+        this.axes.ly = dz(a[1] || 0);
+        this.axes.rx = dz(a[3] || 0);
+        this.axes.ry = dz(a[4] || 0);
+        this.axes.l2 = trig(2);
+        this.axes.r2 = trig(5);
+        const btn = (i) => !!b[i]?.pressed;
+        Object.assign(state, {
+          A: btn(0), B: btn(1), X: btn(2), Y: btn(3), L1: btn(4), R1: btn(5),
+          SELECT: btn(6), START: btn(7), GUIDE: btn(8), L3: btn(9), R3: btn(10),
+          UP: (a[7] || 0) < -0.5 || btn(13), DOWN: (a[7] || 0) > 0.5 || btn(14),
+          LEFT: (a[6] || 0) < -0.5 || btn(11), RIGHT: (a[6] || 0) > 0.5 || btn(12),
+        });
+      }
+      state.L2 = this.axes.l2 > 0.45 || !!state.L2;
+      state.R2 = this.axes.r2 > 0.45 || !!state.R2;
       // Left stick doubles as a d-pad, except while the wheel uses it.
       if (!this.isHeld('L2')) {
         state.UP ||= this.axes.ly < -STICK_DIR;

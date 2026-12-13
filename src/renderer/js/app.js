@@ -253,7 +253,7 @@ function renderHud() {
       hints = [hint('Y', 'Replay tutorial', 'Y'), hint('B', 'Close', 'B')];
       break;
     case 'tutorial':
-      hints = [hint('START', 'Skip tutorial', 'START')];
+      hints = [hint('L1', 'Back', 'L1'), hint('R1', 'Skip step', 'R1'), hint('START', 'Skip to end', 'START')];
       break;
     default:
       left = s ? s.cwd : '';
@@ -617,6 +617,24 @@ $('tut-deck').addEventListener('click', (e) => {
   if (btn && btn !== 'VOICE' && btn !== 'WHEEL') tutPress(btn);
 });
 
+$('tut-back').addEventListener('click', () => tutNav('back'));
+$('tut-next').addEventListener('click', () => tutNav('next'));
+$('tut-end').addEventListener('click', () => tutNav('end'));
+
+// Free movement through the tour: back, skip a step, or skip to the end.
+function tutNav(dir) {
+  if (!S.tut || S.tut.listening) return;
+  if (dir === 'end') { finishTutorial(true); return; }
+  if (S.tut.busy) return;
+  if (dir === 'back' && S.tut.i === 0) { sfx('move'); return; }
+  S.tut.got = new Set();
+  S.tut.voiceFailed = false;
+  if (dir === 'next' && S.tut.i >= STEPS.length - 1) { finishTutorial(false); return; }
+  S.tut.i += dir === 'back' ? -1 : 1;
+  sfx(dir === 'back' ? 'back' : 'move');
+  renderTut();
+}
+
 function startTutorial() {
   S.tut = { i: 0, got: new Set(), busy: false, listening: false, voiceFailed: false };
   openOverlay('tutorial');
@@ -644,6 +662,8 @@ function renderTut() {
   $('tut-count').textContent = `Step ${S.tut.i + 1} of ${STEPS.length}`;
   [...$('tut-dots').children].forEach((d, j) => { d.className = j < S.tut.i ? 'done' : j === S.tut.i ? 'now' : ''; });
   $('tut-title').textContent = st.title;
+  $('tut-back').disabled = S.tut.i === 0;
+  $('tut-nopad').hidden = pad.connected;
   $('tut-body').innerHTML = st.body;
   $('tut-deck').querySelectorAll('.part').forEach((p) => { p.classList.toggle('hl', st.parts.includes(p.dataset.part)); p.classList.remove('hit'); });
   if (st.voice && !voice) tutStatus('warn', 'Voice is off in settings. Press A to skip this step.');
@@ -659,7 +679,8 @@ function renderTut() {
 function tutPress(b) {
   const st = STEPS[S.tut.i];
   if (S.tut.busy || S.tut.listening) return;
-  if (b === 'START') { finishTutorial(true); return; }
+  if (b === 'START') { tutNav('end'); return; }
+  if ((b === 'L1' || b === 'R1') && !st.expect.includes(b)) { tutNav(b === 'L1' ? 'back' : 'next'); return; }
   if (st.voice && b === 'A' && (!voice || S.tut.voiceFailed)) { tutDone('Skipped for now'); return; }
   if (!st.expect.includes(b)) { sfx('move'); return; }
   S.tut.got.add(b);
@@ -804,7 +825,7 @@ function onUp(b) {
 }
 
 const pad = new Input({ onDown, onUp, onRepeat, overlayActive: () => !!S.overlay });
-pad.onConnectChange = () => { renderChips(); if (pad.connected) toast('Controller connected'); };
+pad.onConnectChange = () => { renderChips(); if (S.overlay === 'tutorial') $('tut-nopad').hidden = pad.connected; if (pad.connected) toast('Controller connected'); };
 
 // Analog loop: right stick scrolls; left stick aims the wheel.
 function analog() {

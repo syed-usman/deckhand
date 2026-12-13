@@ -1,30 +1,44 @@
 // First-run tutorial: a Steam Deck diagram plus steps that wait for the real button.
 
-// Stylised Steam Deck, front view. Every control has data-part so steps can light it up.
+// Steam Deck, front view, drawn to the real layout (D-pad and ABXY outside, sticks inside,
+// trackpads below, View/Menu above the screen corners). Every control has data-part.
 export function deckSvg() {
-  const abxy = [['Y', 890, 124], ['X', 854, 160], ['B', 926, 160], ['A', 890, 196]]
-    .map(([k, x, y]) => `<g data-part="${k.toLowerCase()}" class="part"><circle cx="${x}" cy="${y}" r="17"/><text x="${x}" y="${y + 5}">${k}</text></g>`).join('');
+  const abxy = [['Y', 0, -34], ['X', -34, 0], ['B', 34, 0], ['A', 0, 34]]
+    .map(([k, dx, dy]) => `<g data-part="${k.toLowerCase()}" class="part btn"><circle cx="${886 + dx}" cy="${168 + dy}" r="17"/><text x="${886 + dx}" y="${173 + dy}">${k}</text></g>`).join('');
+  const stick = (part, x, y) => `<g data-part="${part}" class="part stick"><circle cx="${x}" cy="${y}" r="40"/><circle cx="${x}" cy="${y}" r="27" class="cap"/><circle cx="${x}" cy="${y}" r="19" class="cap-in"/></g>`;
+  const pad = (part, x) => `<g data-part="${part}" class="part pad"><rect x="${x - 50}" y="238" width="100" height="100" rx="18"/><rect x="${x - 38}" y="250" width="76" height="76" rx="12" class="pad-in"/></g>`;
   return `
-<svg class="deck-svg" viewBox="0 0 1000 420" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<svg class="deck-svg" viewBox="0 0 1000 440" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <defs>
-    <linearGradient id="dk-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2f3f"/><stop offset="1" stop-color="#171a24"/></linearGradient>
-    <linearGradient id="dk-screen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#151a28"/><stop offset="1" stop-color="#0b0d14"/></linearGradient>
+    <linearGradient id="dk-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3f4c"/><stop offset=".55" stop-color="#2a2e38"/><stop offset="1" stop-color="#1d2028"/></linearGradient>
+    <linearGradient id="dk-rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(255,255,255,.32)"/><stop offset=".4" stop-color="rgba(255,255,255,.08)"/><stop offset="1" stop-color="rgba(255,255,255,.04)"/></linearGradient>
+    <linearGradient id="dk-screen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#11141c"/><stop offset=".5" stop-color="#07080c"/><stop offset="1" stop-color="#0b0d13"/></linearGradient>
+    <linearGradient id="dk-shine" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="rgba(255,255,255,.07)"/><stop offset=".45" stop-color="rgba(255,255,255,0)"/></linearGradient>
+    <radialGradient id="dk-ctl" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#4b5160"/><stop offset="1" stop-color="#2c303b"/></radialGradient>
     <filter id="dk-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="dk-shadow" x="-10%" y="-10%" width="120%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dy="14" result="o"/><feComponentTransfer><feFuncA type="linear" slope=".55"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
   </defs>
-  <g data-part="l2" class="part"><rect x="128" y="22" width="130" height="34" rx="14"/><text x="193" y="45">L2</text></g>
-  <g data-part="r2" class="part"><rect x="742" y="22" width="130" height="34" rx="14"/><text x="807" y="45">R2</text></g>
-  <g data-part="l1" class="part"><rect x="110" y="50" width="170" height="26" rx="12"/><text x="195" y="69">L1</text></g>
-  <g data-part="r1" class="part"><rect x="720" y="50" width="170" height="26" rx="12"/><text x="805" y="69">R1</text></g>
-  <rect class="body" x="20" y="70" width="960" height="300" rx="130"/>
-  <rect class="screen" x="300" y="96" width="400" height="244" rx="14"/>
-  <text class="screen-text" x="500" y="226">deckhand</text>
-  <g data-part="select" class="part"><rect x="252" y="92" width="30" height="20" rx="6"/><text x="267" y="107" class="tiny">⧉</text></g>
-  <g data-part="start" class="part"><rect x="718" y="92" width="30" height="20" rx="6"/><text x="733" y="107" class="tiny">☰</text></g>
-  <g data-part="dpad" class="part"><path d="M98 120h26v28h28v26h-28v28H98v-28H70v-26h28z"/></g>
-  <g data-part="ls" class="part stick"><circle cx="226" cy="172" r="36"/><circle cx="226" cy="172" r="22" class="cap"/></g>
-  <g data-part="rs" class="part stick"><circle cx="774" cy="172" r="36"/><circle cx="774" cy="172" r="22" class="cap"/></g>
-  <g data-part="ltp" class="part pad"><rect x="118" y="238" width="104" height="104" rx="22"/></g>
-  <g data-part="rtp" class="part pad"><rect x="778" y="238" width="104" height="104" rx="22"/></g>
+  <g data-part="l2" class="part shoulder"><path d="M104 52 C110 18 146 10 192 10 H262 C284 10 296 22 298 52 Z"/><text x="204" y="33">L2</text></g>
+  <g data-part="r2" class="part shoulder"><path d="M896 52 C890 18 854 10 808 10 H738 C716 10 704 22 702 52 Z"/><text x="796" y="33">R2</text></g>
+  <g data-part="l1" class="part shoulder"><path d="M66 84 C76 50 118 42 176 42 H300 C312 42 318 52 318 64 V84 Z"/><text x="196" y="62">L1</text></g>
+  <g data-part="r1" class="part shoulder"><path d="M934 84 C924 50 882 42 824 42 H700 C688 42 682 52 682 64 V84 Z"/><text x="804" y="62">R1</text></g>
+  <g filter="url(#dk-shadow)">
+    <path class="body" d="M206 70 H794 C898 70 950 100 958 176 C966 258 948 344 900 396 C868 430 808 432 774 406 C748 386 728 366 690 362 H310 C272 366 252 386 226 406 C192 432 132 430 100 396 C52 344 34 258 42 176 C50 100 102 70 206 70 Z"/>
+  </g>
+  <path class="rim" d="M206 72 H794 C896 72 948 102 956 176 C964 258 946 344 898 395 C866 428 808 430 775 404 C749 384 729 364 690 360 H310 C271 364 251 384 225 404 C192 430 134 428 102 395 C54 344 36 258 44 176 C52 102 104 72 206 72 Z"/>
+  <rect class="bezel" x="318" y="92" width="364" height="246" rx="16"/>
+  <rect class="screen" x="330" y="104" width="340" height="212" rx="6"/>
+  <path d="M330 104 H560 L420 316 H330 Z" fill="url(#dk-shine)"/>
+  <text class="screen-text" x="500" y="218">deckhand</text>
+  <g data-part="select" class="part small"><rect x="276" y="98" width="30" height="20" rx="7"/><text x="291" y="112" class="tiny">⧉</text></g>
+  <g data-part="start" class="part small"><rect x="694" y="98" width="30" height="20" rx="7"/><text x="709" y="112" class="tiny">☰</text></g>
+  <g data-part="steam" class="part small"><rect x="270" y="318" width="40" height="22" rx="8"/><text x="290" y="333" class="tiny">STEAM</text></g>
+  <g data-part="qam" class="part small"><rect x="690" y="318" width="40" height="22" rx="8"/><text x="710" y="333" class="tiny">•••</text></g>
+  <g data-part="dpad" class="part dpad"><path d="M101 136 a5 5 0 0 1 5 -5 h18 a5 5 0 0 1 5 5 v23 h23 a5 5 0 0 1 5 5 v18 a5 5 0 0 1 -5 5 h-23 v23 a5 5 0 0 1 -5 5 h-18 a5 5 0 0 1 -5 -5 v-23 h-23 a5 5 0 0 1 -5 -5 v-18 a5 5 0 0 1 5 -5 h23 z"/></g>
+  ${stick('ls', 222, 158)}
+  ${stick('rs', 778, 158)}
+  ${pad('ltp', 200)}
+  ${pad('rtp', 800)}
   ${abxy}
 </svg>`;
 }
@@ -69,7 +83,7 @@ export const STEPS = [
   },
   {
     title: 'Juggle projects',
-    body: 'Open several projects at once; <b>L1</b> and <b>R1</b> switch between them. <b>START</b> opens Home, where you pick projects. <b>Press L1 or R1.</b>',
+    body: 'Open several projects at once; <b>L1</b> and <b>R1</b> switch between them. <b>START</b> opens Home, where you pick projects. <b>Press L1 or R1.</b> (Anywhere else in this tour, L1 goes back a step and R1 skips one.)',
     parts: ['l1', 'r1', 'start'], expect: ['L1', 'R1'],
   },
   {

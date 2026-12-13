@@ -282,19 +282,27 @@ body {
 .tut-status .lvl { width: 120px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
 .tut-status .lvl i { display: block; height: 100%; width: calc(var(--lvl, 0) * 100%); background: linear-gradient(90deg, #ffb38a, var(--ember-2)); transition: width .08s; }
 
-.deck-svg { width: 100%; height: auto; display: block; }
-.deck-svg .body { fill: url(#dk-body); stroke: rgba(255,255,255,.1); stroke-width: 2; }
-.deck-svg .screen { fill: url(#dk-screen); stroke: rgba(255,255,255,.06); stroke-width: 2; }
-.deck-svg .screen-text { fill: rgba(255,255,255,.14); font: 800 28px var(--ui); letter-spacing: -.02em; text-anchor: middle; }
-.deck-svg .part > :first-child { fill: #3a4052; stroke: rgba(255,255,255,.12); stroke-width: 1.5; transition: fill .2s, stroke .2s; }
-.deck-svg .part text { fill: #c3c8d6; font: 800 16px var(--ui); text-anchor: middle; pointer-events: none; }
-.deck-svg .part text.tiny { font-size: 12px; }
-.deck-svg .stick .cap { fill: #23273a; stroke: rgba(255,255,255,.1); }
-.deck-svg .pad > :first-child { fill: #262b3b; }
+.deck-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.deck-svg .body { fill: url(#dk-body); }
+.deck-svg .rim { fill: none; stroke: url(#dk-rim); stroke-width: 2; }
+.deck-svg .bezel { fill: #0a0b10; stroke: rgba(255,255,255,.07); stroke-width: 1.5; }
+.deck-svg .screen { fill: url(#dk-screen); }
+.deck-svg .screen-text { fill: rgba(255,255,255,.13); font: 800 28px var(--ui); letter-spacing: -.02em; text-anchor: middle; }
+.deck-svg .part > :first-child { fill: url(#dk-ctl); stroke: rgba(255,255,255,.16); stroke-width: 1.5; transition: fill .2s, stroke .2s; }
+.deck-svg .shoulder > :first-child { fill: #30343f; stroke: rgba(255,255,255,.14); }
+.deck-svg .part text { fill: #d3d7e2; font: 800 15px var(--ui); text-anchor: middle; pointer-events: none; }
+.deck-svg .part text.tiny { font-size: 9px; letter-spacing: .04em; }
+.deck-svg .stick > :first-child { fill: #1c1f27; stroke: rgba(255,255,255,.1); }
+.deck-svg .stick .cap { fill: url(#dk-ctl); stroke: rgba(255,255,255,.18); stroke-width: 1.5; }
+.deck-svg .stick .cap-in { fill: rgba(0,0,0,.22); stroke: rgba(255,255,255,.05); }
+.deck-svg .pad > :first-child { fill: #22252e; stroke: rgba(255,255,255,.1); }
+.deck-svg .pad .pad-in { fill: none; stroke: rgba(255,255,255,.04); stroke-width: 1; }
 .deck-svg .part.hl > :first-child { fill: var(--ember); stroke: #ffd2bd; filter: url(#dk-glow); animation: hl 1.1s ease-in-out infinite; }
 .deck-svg .part.hl text { fill: #1a0b05; }
-.deck-svg .part.hl .cap { fill: #ffb38a; }
+.deck-svg .part.hl .cap { fill: #ffb38a; stroke: #ffd2bd; }
+.deck-svg .part.hl .cap-in { fill: rgba(120,40,10,.25); }
 .deck-svg .part.hit > :first-child { fill: var(--mint); stroke: #c9ffe3; animation: none; }
+.deck-svg .part.hit .cap { fill: #b9ffd9; }
 .deck-svg .part.hit text { fill: #062314; }
 @keyframes hl { 50% { opacity: .7; } }
 
@@ -337,3 +345,11 @@ body {
 @keyframes drop { from { opacity: 0; transform: translate(-50%, -8px); } }
 
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+
+.tut-nav { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
+.tut-nav button { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line-2); background: rgba(255,255,255,.06); color: #c3c8d6; font: 600 13px var(--ui); cursor: pointer; }
+.tut-nav button:hover, .tut-nav button:active { color: var(--text); border-color: rgba(255,255,255,.3); }
+.tut-nav button:disabled { opacity: .35; cursor: default; }
+.tut-nav .g-sh { display: inline-grid; place-items: center; min-width: 26px; height: 18px; padding: 0 5px; border-radius: 6px; background: #3a4052; color: #e5e8f0; font: 800 10px var(--ui); }
+.tut-nopad { margin: 12px auto 0; max-width: 640px; padding: 10px 14px; border-radius: 12px; background: rgba(255,184,77,.1); border: 1px solid rgba(255,184,77,.35); color: #ffd79a; font-size: 13.5px; line-height: 1.5; }
+.tut-nopad[hidden] { display: none; }

@@ -163,6 +163,7 @@ function createWindow() {
     fullscreen: !SELFTEST && (config.fullscreen === true || (config.fullscreen === 'auto' && launchedBySteam) || process.argv.includes('--fullscreen')),
     backgroundColor: '#07080c',
     title: 'Deckhand',
+    icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

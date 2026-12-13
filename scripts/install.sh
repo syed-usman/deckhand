@@ -32,13 +32,14 @@ Type=Application
 Name=Deckhand
 Comment=Controller-first frontend for Claude Code
 Exec="$APPS/Deckhand.AppImage" %U
-Icon=deckhand
+Icon=$ICON_DIR/deckhand.png
 Terminal=false
 Categories=Development;
 Keywords=claude;ai;code;terminal;steam deck;
 StartupWMClass=Deckhand
 EOF
 
+for c in kbuildsycoca6 kbuildsycoca5; do command -v $c >/dev/null && { $c >/dev/null 2>&1 || true; break; }; done
 command -v update-desktop-database >/dev/null && update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
 
 echo "Installed: $APPS/Deckhand.AppImage"
