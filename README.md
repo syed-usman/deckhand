@@ -58,10 +58,10 @@ The Deck's on-screen keyboard is no way to pair-program. Deckhand puts every Cla
 | <kbd>L4</kbd> | Stop Claude (Esc), or back out of any screen |
 | <kbd>L5</kbd> | Changes: review uncommitted files as diffs |
 | <kbd>R5</kbd> | Paste what you copied (a link, a sign-in code) |
-| <kbd>L1</kbd> / <kbd>R1</kbd> | Previous / next session |
+| <kbd>L1</kbd> / <kbd>R1</kbd> | Previous / next session (tab). Close one with × on the tab, <kbd>X</kbd> on Home, or ⧉ + <kbd>B</kbd> |
 | <kbd>L3</kbd> / <kbd>R3</kbd> | Tab (autocomplete) / jump to latest output |
 | <kbd>☰</kbd> | Home: open sessions, recent conversations, projects |
-| <kbd>⧉</kbd> | Controls map. Hold + ↑/↓ changes text size |
+| <kbd>⧉</kbd> | Controls map. Hold + ↑/↓ changes text size; hold + <kbd>B</kbd> closes the tab (press twice if it is still running) |
 
 When Claude asks for permission: D-pad chooses, <kbd>A</kbd> confirms, <kbd>Y</kbd> allows for the session, <kbd>B</kbd> declines.
 

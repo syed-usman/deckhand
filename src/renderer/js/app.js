@@ -199,7 +199,7 @@ deck.onExit((id, code) => {
   if (!s) return;
   s.status = 'exited';
   s.ask = null;
-  s.term.write(`\r\n\x1b[38;5;245m── session ended (code ${code ?? '?'}) · ☰ for home, B to close ──\x1b[0m\r\n`);
+  s.term.write(`\r\n\x1b[38;5;245m── session ended (code ${code ?? '?'}) · ☰ for home, B closes this tab ──\x1b[0m\r\n`);
   renderTabs();
   renderAsk();
 });
@@ -344,6 +344,21 @@ function toggleUsage() {
   toast(`Usage panel ${S.usagePanel ? 'on' : 'off'}`);
 }
 
+// Closing a tab that is still running asks once: a second press within 3 s closes it.
+// The conversation itself is kept by Claude Code and stays under Recent conversations.
+function requestClose(s) {
+  if (!s) return;
+  const now = Date.now();
+  if (s.status === 'exited' || (S.closeArm?.s === s && now - S.closeArm.t < 3000)) {
+    S.closeArm = null;
+    closeSession(s);
+    toast(`Closed ${s.name}${s.kind === 'shell' ? '' : ' · it stays in Recent conversations'}`);
+    return;
+  }
+  S.closeArm = { s, t: now };
+  toast(`Press again to close ${s.name}${s.status === 'working' ? ' · Claude is still working' : ''}`);
+}
+
 function closeSession(s) {
   deck.kill(s.id);
   s.term.dispose();
@@ -352,6 +367,7 @@ function closeSession(s) {
   S.sessions.splice(i, 1);
   if (!S.sessions.length) { activate(-1); openOverlay('home'); }
   else activate(Math.min(i, S.sessions.length - 1));
+  if (S.overlay === 'home') { S.focus = Math.min(S.focus, homeItems().length - 1); renderHome(false); }
 }
 
 function sendText(text, submit = true, s = active()) {
@@ -384,10 +400,12 @@ async function gitFor(cwd, maxAge = 4000) {
 // ------------------------------------------------------------------ chrome
 function renderTabs() {
   const n = S.sessions.length;
-  $('tabs').innerHTML = S.sessions.map((s, i) => `<div class="tab ${s.status} ${i === S.active ? 'active' : ''}" data-tab="${i}"><span class="dot"></span>${esc(s.name)}</div>`).join('') +
+  $('tabs').innerHTML = S.sessions.map((s, i) => `<div class="tab ${s.status} ${i === S.active ? 'active' : ''}" data-tab="${i}"><span class="dot"></span>${esc(s.name)}<span class="x" data-close="${i}" title="Close">×</span></div>`).join('') +
     (n > 1 ? `<span class="nav">${glyph('L1')}${glyph('R1')}</span>` : '');
 }
 $('tabs').addEventListener('click', (e) => {
+  const x = e.target.closest('[data-close]');
+  if (x) { requestClose(S.sessions[+x.dataset.close]); return; }
   const t = e.target.closest('[data-tab]');
   if (t) { closeOverlay(true); activate(+t.dataset.tab); }
 });
@@ -443,7 +461,7 @@ function renderHud() {
       left = `${S.sessions.length} open · ${threads.length} recent`;
       hints = it?.kind === 'thread'
         ? [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', 'continue', 'A'), hint('R2', 'continue and say…', 'R2'), hint('X', 'new here', 'X'), hint('Y', 'changes', 'Y'), S.sessions.length ? hint('B', 'back', 'B') : '']
-        : [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', it?.kind === 'project' ? 'new conversation' : it?.kind === 'theme' ? 'next theme' : it?.kind === 'textsize' ? 'bigger' : 'open', 'A'), it?.kind === 'theme' || it?.kind === 'textsize' ? hint('X', it.kind === 'theme' ? 'previous' : 'smaller', 'X') : '', it?.cwd ? hint('Y', 'changes', 'Y') : '', it?.cwd ? hint('X', 'shell here', 'X') : '', hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : ''];
+        : [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', it?.kind === 'project' ? 'new conversation' : it?.kind === 'theme' ? 'next theme' : it?.kind === 'textsize' ? 'bigger' : 'open', 'A'), it?.kind === 'theme' || it?.kind === 'textsize' ? hint('X', it.kind === 'theme' ? 'previous' : 'smaller', 'X') : '', it?.cwd ? hint('Y', 'changes', 'Y') : '', it?.kind === 'session' ? hint('X', 'close', 'X') : it?.cwd ? hint('X', 'shell here', 'X') : '', hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : ''];
       break;
     }
     case 'changes':
@@ -1072,7 +1090,7 @@ const CALLOUTS = [
 ];
 const GRIPS = [
   ['L1 · R1', 'switch session'], ['L2', 'hold: prompt ring'], ['R2', 'hold to talk'], ['L4', 'stop Claude (esc)'],
-  ['L5', 'changes (git diff)'], ['R4', 'hold to talk'], ['R5', 'paste'], ['⧉ + ↑↓', 'text size'],
+  ['L5', 'changes (git diff)'], ['R4', 'hold to talk'], ['R5', 'paste'], ['⧉ + ↑↓', 'text size'], ['⧉ + B', 'close tab'],
 ];
 function renderHelp() {
   $('help-sub').textContent = pad.source === 'direct' ? 'Reading the Deck’s controller directly, so any Steam controller layout works.' : pad.source === 'gamepad' ? 'Using Steam’s virtual gamepad: the trackpads and back grips need direct input (see settings).' : 'No controller input yet.';
@@ -1297,7 +1315,8 @@ function terminalDown(b) {
   }
   switch (b) {
     case 'A': deck.write(s.id, KEYS.ENTER); break;
-    case 'B': case 'L4': deck.write(s.id, KEYS.ESC); break;
+    case 'B': if (pad.isHeld('SELECT')) { S.selectCombo = true; requestClose(s); break; } deck.write(s.id, KEYS.ESC); break;
+    case 'L4': deck.write(s.id, KEYS.ESC); break;
     case 'X': deck.write(s.id, '/'); break;
     case 'Y': deck.write(s.id, KEYS.SHIFT_TAB); break;
     case 'L3': deck.write(s.id, KEYS.TAB); break;
@@ -1321,6 +1340,7 @@ function overlayDown(b) {
       if (it?.kind === 'theme' && ['A', 'X', 'LEFT', 'RIGHT'].includes(b)) { cycleTheme(b === 'A' || b === 'RIGHT' ? 1 : -1); renderHome(false); }
       else if (it?.kind === 'textsize' && ['A', 'X', 'LEFT', 'RIGHT'].includes(b)) { stepZoom(b === 'A' || b === 'RIGHT' ? 1 : -1); renderHome(false); }
       else if (b === 'A') activateHome();
+      else if (b === 'X' && it?.kind === 'session') requestClose(it.session);
       else if (b === 'X' && it?.cwd) activateHome(true);
       else if ((b === 'Y' || b === 'L5') && it?.cwd) openChanges(it.cwd);
       else if (TALK.has(b)) startTalk(b);
