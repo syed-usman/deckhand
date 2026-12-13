@@ -11,6 +11,7 @@ const { loadConfig, configPath } = require('./config');
 const gitInfo = require('./git');
 const threads = require('./threads');
 const host = require('./host');
+const github = require('./github');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 // Python needs a real file, so the bridge is unpacked from the app archive.
@@ -222,36 +223,84 @@ function takeRestore() {
 }
 
 // ---------------------------------------------------------------- activity
-// Claude's recent actions in a session (files edited, commands run, …), read from the end of its
-// transcript, for the side panel. Only Claude Code's own transcripts are read.
+// For the side panel, from the end of a session's transcript (only Claude Code's own transcripts
+// are read): Claude's recent actions, and its to-do list (TodoWrite, or TaskCreate/TaskUpdate).
+const activityCache = new Map(); // file -> { size, data }
 function activity(file) {
-  if (!file || !file.endsWith('.jsonl') || !path.resolve(file).includes(`${path.sep}.claude${path.sep}projects${path.sep}`)) return [];
+  const none = { recent: [], plan: null };
+  if (!file || !file.endsWith('.jsonl') || !path.resolve(file).includes(`${path.sep}.claude${path.sep}projects${path.sep}`)) return none;
   let fd;
   try {
     fd = fs.openSync(file, 'r');
     const size = fs.fstatSync(fd).size;
-    const len = Math.min(size, 768 * 1024);
+    const hit = activityCache.get(file);
+    if (hit && hit.size === size) return hit.data;
+    const len = Math.min(size, 3 * 1024 * 1024);
     const buf = Buffer.alloc(len);
     fs.readSync(fd, buf, 0, len, size - len);
     const lines = buf.toString('utf8').split('\n');
     if (len < size) lines.shift(); // partial first line
-    const out = [];
-    for (let i = lines.length - 1; i >= 0 && out.length < 8; i--) {
+
+    // To-do list: replayed forwards, so the last state wins.
+    let todos = null, todoAt = 0;
+    const tasks = [], byUse = new Map();
+    let taskAt = 0;
+    for (const line of lines) {
+      if (!/"(TodoWrite|TaskCreate|TaskUpdate)"|Task #\d/.test(line)) continue;
+      let e;
+      try { e = JSON.parse(line); } catch { continue; }
+      if (e.isSidechain || !Array.isArray(e.message?.content)) continue;
+      const at = Date.parse(e.timestamp) || 0;
+      for (const b of e.message.content) {
+        const inp = b.input || {};
+        if (b.type === 'tool_use' && b.name === 'TodoWrite' && Array.isArray(inp.todos)) {
+          todos = inp.todos.map((t) => ({ text: String(t.content || ''), active: String(t.activeForm || ''), state: t.status }));
+          todoAt = at;
+        } else if (b.type === 'tool_use' && b.name === 'TaskCreate') {
+          const t = { id: String(tasks.length + 1), text: String(inp.subject || inp.description || ''), active: String(inp.activeForm || ''), state: 'pending' };
+          tasks.push(t); byUse.set(b.id, t); taskAt = at;
+        } else if (b.type === 'tool_use' && b.name === 'TaskUpdate') {
+          const t = tasks.find((x) => x.id === String(inp.taskId ?? inp.id ?? ''));
+          if (t) {
+            if (inp.status) t.state = inp.status;
+            if (inp.subject) t.text = String(inp.subject);
+            if (inp.activeForm) t.active = String(inp.activeForm);
+            taskAt = at;
+          }
+        } else if (b.type === 'tool_result' && byUse.has(b.tool_use_id)) {
+          const text = typeof b.content === 'string' ? b.content : (b.content || []).map((c) => c.text || '').join(' ');
+          const m = /Task #(\d+)/.exec(text);
+          if (m) byUse.get(b.tool_use_id).id = m[1];
+        }
+      }
+    }
+    let items = taskAt > todoAt ? tasks.filter((t) => t.state !== 'deleted') : todos;
+    const planAt = Math.max(taskAt, todoAt);
+    // A finished list stays for 10 minutes, then makes room.
+    if (items && (!items.length || (items.every((t) => t.state === 'completed') && Date.now() - planAt > 10 * 60e3))) items = null;
+    const plan = items ? { items: items.slice(0, 40).map((t) => ({ text: t.text.slice(0, 160), active: t.active.slice(0, 160), state: t.state })), at: planAt } : null;
+
+    // Recent actions: newest first.
+    const recent = [];
+    for (let i = lines.length - 1; i >= 0 && recent.length < 8; i--) {
+      if (!lines[i].includes('"tool_use"')) continue;
       let e;
       try { e = JSON.parse(lines[i]); } catch { continue; }
       if (e.type !== 'assistant' || e.isSidechain || !Array.isArray(e.message?.content)) continue;
-      const blocks = e.message.content.filter((b) => b.type === 'tool_use');
-      for (let j = blocks.length - 1; j >= 0 && out.length < 8; j--) {
+      const blocks = e.message.content.filter((b) => b.type === 'tool_use' && !/^(TodoWrite|TaskCreate|TaskUpdate|TaskList|TaskGet)$/.test(b.name));
+      for (let j = blocks.length - 1; j >= 0 && recent.length < 8; j--) {
         const b = blocks[j], inp = b.input || {};
-        const file = inp.file_path || inp.notebook_path || inp.path || '';
-        const what = file ? path.basename(String(file))
+        const f = inp.file_path || inp.notebook_path || inp.path || '';
+        const what = f ? path.basename(String(f))
           : inp.command ? String(inp.command).split('\n')[0]
             : inp.pattern || inp.url || inp.query || inp.description || inp.prompt || '';
-        out.push({ tool: String(b.name || ''), what: String(what).slice(0, 120), desc: b.name === 'Bash' && inp.description ? String(inp.description).slice(0, 120) : '', at: Date.parse(e.timestamp) || 0 });
+        recent.push({ tool: String(b.name || ''), what: String(what).slice(0, 120), desc: b.name === 'Bash' && inp.description ? String(inp.description).slice(0, 120) : '', at: Date.parse(e.timestamp) || 0 });
       }
     }
-    return out;
-  } catch { return []; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* closed */ } }
+    const data = { recent, plan };
+    activityCache.set(file, { size, data });
+    return data;
+  } catch { return none; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* closed */ } }
 }
 
 // ---------------------------------------------------------------- sessions
@@ -326,6 +375,7 @@ ipcMain.handle('config:get', () => ({ ...config, configPath: configPath(), claud
 ipcMain.handle('projects:list', () => listProjects());
 ipcMain.handle('claude:check', () => !!resolveClaude());
 ipcMain.handle('session:activity', (_e, id) => activity(sessions.get(id)?.transcript));
+ipcMain.handle('github:status', (_e, cwd, branch) => github.status(expand(cwd), branch));
 ipcMain.handle('clipboard:read', () => clipboard.readText() || clipboard.readText('selection'));
 ipcMain.on('clipboard:write', (_e, text) => { clipboard.writeText(String(text)); });
 ipcMain.on('app:open-url', (_e, url) => openUrl(url));

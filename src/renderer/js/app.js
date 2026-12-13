@@ -258,7 +258,7 @@ function scan(s) {
   if (next !== prev) {
     s.status = next;
     if (next === 'working' && prev !== 'asking') s.workSince = Date.now();
-    if (s === active()) renderUsage();
+    renderUsage(); // other tabs that wait or work are listed in the panel too
     if (next === 'asking') {
       sfx('ask');
       if (config.rumble !== false) pad.rumble(0.55, 0.8, 200);
@@ -285,7 +285,7 @@ function activate(i) {
   renderAsk();
   renderCrumb();
   renderUsage();
-  gitFor(s.cwd).then(() => { renderCrumb(); renderUsage(); });
+  gitFor(s.cwd).then(async () => { renderCrumb(); renderUsage(); await loadGithub(s); renderUsage(); });
   loadActivity(s);
 }
 
@@ -330,91 +330,119 @@ function dur(ms) {
 }
 async function loadActivity(s) {
   if (!deck.sessionActivity || !s || s.kind !== 'claude') return;
-  s.activity = await deck.sessionActivity(s.id).catch(() => s.activity);
+  const a = await deck.sessionActivity(s.id).catch(() => null);
+  if (a) { s.activity = a.recent; s.plan = a.plan; }
   if (s === active()) renderUsage();
+}
+// Pull request and CI of the branch; the main process asks GitHub at most every 90 s.
+async function loadGithub(s) {
+  const branch = S.git.get(s.cwd)?.data?.branch;
+  if (!deck.githubStatus || !branch) { s.gh = null; return; }
+  s.gh = await deck.githubStatus(s.cwd, branch).catch(() => s.gh);
 }
 
 // Screens that cover the whole stage, panel included.
 const FULL_SCREENS = new Set(['home', 'changes', 'help', 'tutorial']);
+const PLAN_ICON = { completed: '✓', in_progress: '●', pending: '○' };
+const CI_TEXT = { pass: '✓ passing', running: '◌ running', fail: '✗ failing' };
+
 function renderUsage() {
   const el = $('usage');
   const s = active();
   const show = !!(S.usagePanel && s);
   document.body.classList.toggle('has-usage', show);
   el.hidden = !show;
-  // Battery, clock and alerts sit at the bottom of the panel, or in the status bar without it.
   // The panel's width is kept under full screens, so the terminal is not resized each time Home opens.
   (show && !FULL_SCREENS.has(S.overlay) ? $('usage-foot') : $('hud-sys')).append($('sys'));
   if (!show) return;
   const d = s.info;
   const g = S.git.get(s.cwd)?.data;
+  const sec = (label, body, right = '', cls = '') => `<div class="w ${cls}"><div class="lbl">${label}${right ? `<b class="small">${right}</b>` : ''}</div>${body}</div>`;
   let html = '';
 
-  // Where: project, folder, branch; and what Claude is doing.
+  // Where, the branch's pull request and CI, and what Claude is doing.
   const state = s.kind !== 'claude' ? ['', 'shell']
-    : s.status === 'asking' ? ['y', 'needs you · A / B']
+    : s.status === 'asking' ? ['y', 'needs you']
       : s.status === 'working' ? ['b', `working${s.workSince ? ` · ${dur(Date.now() - s.workSince).replace(/^0m$/, '<1m')}` : ''}`]
         : s.status === 'exited' ? ['', 'session ended'] : ['g', 'ready'];
+  const gh = s.gh;
+  const ghLine = gh ? `<div class="gh"><span class="t">${gh.pr ? `#${gh.pr.number} ${esc(gh.pr.title)}${gh.pr.draft ? ' <i>draft</i>' : ''}` : 'CI'}</span>${gh.ci ? `<span class="ci ${gh.ci.state}">${gh.ci.state === 'fail' ? `✗ ${gh.ci.failed > 1 ? `${gh.ci.failed} failing` : 'failing'}` : CI_TEXT[gh.ci.state]}</span>` : ''}</div>` : '';
   html += `<div class="w head"><div class="proj">${esc(s.cwd.split('/').pop() || s.cwd)}</div>
-    <div class="where">${esc(tilde(s.cwd).replace(/\/[^/]+$/, '') || '~')}${g?.branch ? ` · ⎇ ${esc(g.branch)}` : ''}</div>
+    <div class="where">${esc(tilde(s.cwd).replace(/\/[^/]+$/, '') || '~')}${g?.branch ? ` · ⎇ ${esc(g.branch)}` : ''}</div>${ghLine}
     <div class="state ${state[0]}"><i></i>${state[1]}</div></div>`;
+
+  // Other tabs: a question waiting for you comes first, with what Claude asks.
+  const others = S.sessions.filter((o) => o !== s && o.kind === 'claude' && (o.status === 'asking' || o.status === 'working'))
+    .sort((a, b) => (a.status === 'asking' ? 0 : 1) - (b.status === 'asking' ? 0 : 1));
+  if (others.length) {
+    html += sec('other tabs', `<div class="acts">${others.map((o) => `<div class="${o.status === 'asking' ? 'waiting' : ''}"><span class="dotc ${o.status}"></span><span class="what">${esc(o.name)}${o.status === 'asking' && o.ask?.question ? `<small>${esc(o.ask.question)}</small>` : ''}</span><span class="n ${o.status === 'asking' ? 'y' : ''}">${o.status === 'asking' ? 'waiting' : 'working'}</span></div>`).join('')}</div>`, `${glyph('L1')}${glyph('R1')}`);
+  }
+
+  // Claude's to-do list. Long lists fold the finished steps into one line.
+  const plan = s.kind === 'claude' ? s.plan?.items : null;
+  if (plan?.length) {
+    const done = plan.filter((t) => t.state === 'completed').length;
+    const fold = plan.length > 6 && done > 0;
+    const rows = (fold ? plan.filter((t) => t.state !== 'completed') : plan).map((t) =>
+      `<div class="${t.state}"><span class="pi">${PLAN_ICON[t.state] || '○'}</span><span class="pt">${esc(t.state === 'in_progress' && t.active ? t.active : t.text)}</span></div>`).join('');
+    html += sec('plan', `<div class="plan">${fold ? `<div class="completed"><span class="pi">✓</span><span class="pt">${done} done</span></div>` : ''}${rows}</div>`, `${done} / ${plan.length}`);
+  }
 
   if (s.kind === 'claude') {
     const cw = d?.context_window;
+    const model = d?.model ? `${esc(d.model.display_name || d.model.id || '')}${d.effort?.level || typeof d.effort === 'string' ? ` · ${esc(d.effort.level || d.effort)}` : ''}` : '';
     if (cw && typeof cw.used_percentage === 'number') {
       const size = cw.context_window_size, used = cw.total_input_tokens;
-      html += meter('context', cw.used_percentage, size && used != null ? `${kTok(used)} of ${kTok(size)} tokens` : 'of this conversation',
+      html += meter('context', cw.used_percentage, [size && used != null ? `${kTok(used)} of ${kTok(size)}` : '', model].filter(Boolean).join(' · '),
         cw.used_percentage >= 80 ? 'Nearly full: Claude will compact soon. A new conversation starts fresh.' : '');
-    } else html += `<div class="w"><div class="lbl">context</div><div class="note">Shows after Claude’s first reply.</div></div>`;
+    } else html += sec('context', `<div class="note">Shows after Claude’s first reply.</div>`);
     // Plan limits, compact: one line and a thin bar each; the reset time is in the line.
     const L = S.limits;
     const lim = (name, x) => {
       const p = Math.max(0, Math.min(100, Math.round(x.used_percentage)));
       return `<div class="lim"><span>${name}</span><span class="r">${untilText(x.resets_at).replace(/^resets in /, '↻ ').replace(/ · .*$/, '')}</span><b>${p}%</b></div><div class="bar thin"><i class="${level(p)}" style="width:${p}%"></i></div>`;
     };
-    if (L?.five_hour || L?.seven_day) html += `<div class="w"><div class="lbl">plan limits</div>${L.five_hour ? lim('5-hour', L.five_hour) : ''}${L.seven_day ? lim('weekly', L.seven_day) : ''}</div>`;
-    if (d?.model) {
-      const c = d.cost || {};
-      const eff = d.effort?.level || (typeof d.effort === 'string' ? d.effort : '');
-      html += `<div class="w"><div class="lbl">session</div><div class="kv2">
-        <span>model</span><span>${esc(d.model.display_name || d.model.id || '')}${eff ? ` · ${esc(eff)}` : ''}</span>
-        <span>time</span><span>${dur(c.total_duration_ms || 0)}${c.total_lines_added || c.total_lines_removed ? ` · <em class="add">+${c.total_lines_added || 0}</em> <em class="del">−${c.total_lines_removed || 0}</em> lines` : ''}</span>
-      </div></div>`;
-    }
+    if (L?.five_hour || L?.seven_day) html += sec('limits', `${L.five_hour ? lim('5-hour', L.five_hour) : ''}${L.seven_day ? lim('weekly', L.seven_day) : ''}`);
   }
 
-  // Uncommitted changes in this folder.
+  // Uncommitted changes.
   if (g?.git) {
     const files = g.files || [];
-    html += `<div class="w"><div class="lbl">changes<b class="small">${files.length ? `${files.length} file${files.length > 1 ? 's' : ''}` : 'clean'}</b></div>`;
+    let body = '';
     if (files.length) {
-      html += `<div class="ufiles">${files.slice(0, 4).map((f) => `<div><span class="st ${f.status}">${f.status}</span><span class="fn">${esc(f.path.split('/').pop())}</span><span class="n">${f.add ? `<em class="add">+${f.add}</em>` : ''}${f.del ? ` <em class="del">−${f.del}</em>` : ''}</span></div>`).join('')}</div>`;
-      html += `<div class="sub">${files.length > 4 ? `${files.length - 4} more · ` : ''}${glyph('L5')} review</div>`;
-    } else if (g.lastCommit) html += `<div class="sub clamp">last commit ${esc(g.lastCommit.when)}: ${esc(g.lastCommit.subject)}</div>`;
-    html += '</div>';
+      body = `<div class="ufiles">${files.slice(0, 4).map((f) => `<div><span class="st ${f.status}">${f.status}</span><span class="fn">${esc(f.path.split('/').pop())}</span><span class="n">${f.add ? `<em class="add">+${f.add}</em>` : ''}${f.del ? ` <em class="del">−${f.del}</em>` : ''}</span></div>`).join('')}</div>`;
+      if (files.length > 4) body += `<div class="sub">${files.length - 4} more</div>`;
+    } else if (g.lastCommit) body = `<div class="sub clamp">last commit ${esc(g.lastCommit.when)}: ${esc(g.lastCommit.subject)}</div>`;
+    html += sec('changes', body, files.length ? `${files.length} file${files.length > 1 ? 's' : ''}` : 'clean', 'changes');
   }
 
-  // Claude's recent actions.
+  // Claude's recent actions: last, and trimmed to the room that is left.
   if (s.kind === 'claude' && s.activity?.length) {
-    html += `<div class="w"><div class="lbl">recent</div><div class="acts">${s.activity.slice(0, 5).map((a) => {
+    html += sec('recent', `<div class="acts">${s.activity.slice(0, 5).map((a) => {
       const [ico, verb] = TOOL[a.tool] || ['•', a.tool.replace(/^mcp__[^_]+__/, '')];
       return `<div><span class="ico">${ico}</span><span class="what">${a.desc ? esc(a.desc) : `${esc(verb)} ${esc(a.what)}`}</span><span class="n">${a.at ? ago(a.at) : ''}</span></div>`;
-    }).join('')}</div></div>`;
+    }).join('')}</div>`, '', 'recent');
   }
-
-  // Other tabs that are waiting for you or still working.
-  const others = S.sessions.filter((o) => o !== s && o.kind === 'claude' && (o.status === 'asking' || o.status === 'working'));
-  if (others.length) {
-    html += `<div class="w"><div class="lbl">other tabs<b class="small">${glyph('L1')}${glyph('R1')}</b></div><div class="acts">${others.map((o) => `<div><span class="dotc ${o.status}"></span><span class="what">${esc(o.name)}</span><span class="n ${o.status === 'asking' ? 'y' : ''}">${o.status === 'asking' ? 'needs you' : 'working'}</span></div>`).join('')}</div></div>`;
+  const body = $('usage-body');
+  body.innerHTML = html;
+  // Never a scrollbar: drop recent actions, then whole sections from the bottom, until it fits.
+  const over = () => body.scrollHeight > body.clientHeight + 1;
+  for (let guard = 0; over() && guard < 40; guard++) {
+    const row = body.querySelector('.recent .acts > div:last-child');
+    if (row && body.querySelectorAll('.recent .acts > div').length > 2) { row.remove(); continue; }
+    const last = body.lastElementChild;
+    if (!last || last.classList.contains('head') || body.children.length <= 2) break;
+    last.remove();
   }
-  $('usage-body').innerHTML = html;
 }
-// Keeps the panel current: changes and Claude's actions every 5 s while it is shown.
+
+// Keeps the panel current: changes, Claude's actions and its plan every 5 s while it is shown.
 setInterval(async () => {
   const s = active();
   if (document.hidden || !S.usagePanel || !s) return;
   await gitFor(s.cwd, 4500);
   if (s.kind === 'claude') await loadActivity(s);
+  await loadGithub(s);
   renderUsage();
 }, 5000);
 function toggleUsage() {
@@ -754,7 +782,7 @@ function homeItems() {
     { kind: 'shell', name: '› shell', about: 'A plain shell in your home folder: install or sign in to Claude Code, use git, anything else.' },
     { kind: 'theme', name: '◐ theme', end: S.theme, about: 'Zed’s built-in themes. <b>A</b> or <b>→</b>: next theme · <b>X</b> or <b>←</b>: previous. It changes as you press, and Deckhand remembers it.' },
     { kind: 'textsize', name: 'Aa text size', end: `${Math.round(S.zoom * 100)}%`, about: 'Size of everything: Home, the tour, cards and the terminal. <b>A</b> or <b>→</b>: bigger · <b>X</b> or <b>←</b>: smaller. It changes as you press. In a session, hold <b>⧉</b> and press up or down to change only the terminal text.' },
-    { kind: 'usage', name: '▥ side panel', end: S.usagePanel ? 'on' : 'off', about: 'A panel beside the terminal: the project and branch, what Claude is doing, context and plan limits, uncommitted changes, Claude’s recent actions, other tabs that need you, and the battery and clock. <b>A</b>: turn on or off.' },
+    { kind: 'usage', name: '▥ side panel', end: S.usagePanel ? 'on' : 'off', about: 'A panel beside the terminal: the project, branch, pull request and CI, what Claude is doing and its to-do list, other tabs waiting for you, context and plan limits, uncommitted changes, Claude’s recent actions, and the battery and clock. <b>A</b>: turn on or off.' },
     { kind: 'tutorial', name: '? controls tour', about: 'The two-minute tour of every control.' },
     { kind: 'config', name: '⚙ settings file', about: `Opens ${esc(config.configPath || 'config.json')} in your text editor. Restart Deckhand after editing.` },
     { kind: 'fullscreen', name: '⛶ toggle fullscreen' },

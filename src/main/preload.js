@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('deck', {
   quit: () => ipcRenderer.send('app:quit'),
   checkClaude: () => ipcRenderer.invoke('claude:check'),
   sessionActivity: (id) => ipcRenderer.invoke('session:activity', id),
+  githubStatus: (cwd, branch) => ipcRenderer.invoke('github:status', cwd, branch),
   activity: () => ipcRenderer.send('app:activity'),
   restart: (tabs) => ipcRenderer.invoke('app:restart', tabs),
   takeRestore: () => ipcRenderer.invoke('app:take-restore'),

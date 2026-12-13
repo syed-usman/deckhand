@@ -64,13 +64,20 @@ export function createMockDeck() {
       { name: 'website', path: '/home/deck/Projects/website', git: true, mtime: Date.now() - 3 * 86400e3 },
       { name: 'notes', path: '/home/deck/Projects/notes', git: false, mtime: Date.now() - 6 * 86400e3 },
     ],
-    sessionActivity: async () => [
+    githubStatus: async () => ({ pr: { number: 14, title: 'Enemy waves and a boss every tenth wave', draft: false }, ci: { state: 'running', failed: 0, total: 2 } }),
+    sessionActivity: async () => ({ plan: { at: Date.now(), items: [
+      { text: 'Add an enemy spawner with growing waves', state: 'completed' },
+      { text: 'Write tests for the spawner', state: 'completed' },
+      { text: 'Make every tenth wave a boss wave', active: 'Making every tenth wave a boss wave', state: 'in_progress' },
+      { text: 'Give the boss a health bar', state: 'pending' },
+      { text: 'Run the tests and fix failures', state: 'pending' },
+    ] }, recent: [
       { tool: 'Bash', what: 'npm test -- spawner', at: Date.now() - 40e3 },
       { tool: 'Edit', what: 'world.ts', at: Date.now() - 2 * 60e3 },
       { tool: 'Write', what: 'spawner.test.ts', at: Date.now() - 4 * 60e3 },
       { tool: 'Write', what: 'spawner.ts', at: Date.now() - 6 * 60e3 },
       { tool: 'Grep', what: 'enemies.forEach', at: Date.now() - 9 * 60e3 },
-    ],
+    ] }),
     gitSummary: async (cwd) => (/notes$/.test(cwd) ? { git: false } : {
       git: true, branch: 'feat/enemies', add: 118, del: 9,
       lastCommit: { subject: 'Add wave counter to the HUD', when: '2 hours ago' },
