@@ -348,10 +348,25 @@ function serveApp() {
 // Keeps the screen on while Deckhand is open: reading, talking and waiting for Claude involve
 // no keyboard or mouse input, so the desktop's idle timer would otherwise dim and blank it.
 // Uses the desktop's own inhibit (org.freedesktop.ScreenSaver); released when Deckhand quits.
+// Keeps the screen on (and the Deck awake) while you use Deckhand or Claude is working, then
+// lets the system's own timers take over after keepScreenOnMinutes without either. Needed because
+// controller input read directly doesn't count as activity for the desktop's idle timer.
+let awakeId = null;
+let lastActive = Date.now();
 function keepAwake() {
-  const log = (line) => { try { fs.appendFileSync(diagFile, `${line}\n`); } catch { /* no log */ } };
   if (config.keepScreenOn === false || SELFTEST) return;
-  try { const id = powerSaveBlocker.start('prevent-display-sleep'); log(`keep screen on: ${powerSaveBlocker.isStarted(id)}`); } catch (err) { log(`keep screen on failed: ${err.message}`); }
+  const minutes = Number(config.keepScreenOnMinutes) > 0 ? Number(config.keepScreenOnMinutes) : 15;
+  const log = (line) => { try { fs.appendFileSync(diagFile, `${line}\n`); } catch { /* no log */ } };
+  const check = () => {
+    const want = Date.now() - lastActive < minutes * 60000;
+    try {
+      if (want && awakeId === null) { awakeId = powerSaveBlocker.start('prevent-display-sleep'); log(`keep screen on: ${powerSaveBlocker.isStarted(awakeId)}`); }
+      else if (!want && awakeId !== null) { powerSaveBlocker.stop(awakeId); awakeId = null; log(`keep screen on: released after ${minutes} min idle`); }
+    } catch (err) { log(`keep screen on failed: ${err.message}`); }
+  };
+  ipcMain.on('app:activity', () => { lastActive = Date.now(); if (awakeId === null) check(); });
+  setInterval(check, 30000);
+  check();
 }
 
 function createWindow() {

@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('deck', {
   onPad: (fn) => ipcRenderer.on('pad:state', (_e, st) => fn(st)),
   onPadStatus: (fn) => ipcRenderer.on('pad:status', (_e, st) => fn(st)),
   quit: () => ipcRenderer.send('app:quit'),
+  activity: () => ipcRenderer.send('app:activity'),
   restart: (tabs) => ipcRenderer.invoke('app:restart', tabs),
   takeRestore: () => ipcRenderer.invoke('app:take-restore'),
   updateReady: () => ipcRenderer.invoke('app:update-ready'),

@@ -1433,7 +1433,20 @@ function overlayDown(b) {
   }
 }
 
+// Tells Deckhand you are here (at most every 20 s), so the screen stays on while you use it.
+function noteActivity() {
+  const now = Date.now();
+  if (now - (S.activeAt || 0) < 20000) return;
+  S.activeAt = now;
+  deck.activity?.();
+}
+// Claude working in any tab counts too.
+setInterval(() => { if (S.sessions.some((s) => s.status === 'working')) { S.activeAt = 0; noteActivity(); } }, 60000);
+window.addEventListener('keydown', noteActivity, true);
+window.addEventListener('pointerdown', noteActivity, true);
+
 function onDown(b) {
+  noteActivity();
   if (b === 'SELECT') { S.selectCombo = false; return; }
   if (b === 'GUIDE' || b === 'QAM') return; // Steam's own buttons
   if (S.overlay) overlayDown(b);
@@ -1509,6 +1522,7 @@ function scrollTarget(lines) {
 
 function analog(now) {
   const { lx, ly, ry } = pad.axes;
+  if (Math.abs(lx) > 0.3 || Math.abs(ly) > 0.3 || Math.abs(ry) > 0.3 || pad.lpad || pad.rpad) noteActivity();
 
   // Ring aimed with the left stick while L2 is held.
   if (S.overlay === 'wheel' && S.ringMode === 'l2' && Math.hypot(lx, ly) > 0.5) {
