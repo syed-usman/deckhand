@@ -1179,7 +1179,7 @@ function terminalDown(b) {
     case 'X': deck.write(s.id, '/'); break;
     case 'Y': deck.write(s.id, KEYS.SHIFT_TAB); break;
     case 'L3': deck.write(s.id, KEYS.TAB); break;
-    case 'R3': case 'LPAD': s.term.scrollToBottom(); break;
+    case 'R3': case 'LPAD': if (inAppScreen(s)) wheel(s, 400); else s.term.scrollToBottom(); break;
     case 'L1': if (S.sessions.length > 1) { activate(S.active - 1); sfx('move'); } break;
     case 'R1': if (S.sessions.length > 1) { activate(S.active + 1); sfx('move'); } break;
     case 'UP': case 'DOWN': case 'LEFT': case 'RIGHT':
@@ -1289,9 +1289,30 @@ pad.attachDirect(deck);
 const TAU = Math.PI * 2;
 const LINES_PER_TURN = config.circleScrollLines || 36;
 
+// Claude Code draws full-screen on the terminal's alternate screen, which has no scrollback:
+// it scrolls its own conversation when it receives mouse-wheel events. So in that mode Deckhand
+// sends wheel events (SGR encoding, the one Claude Code turns on) instead of moving xterm's view.
+function inAppScreen(s) { return s.term.buffer.active.type === 'alternate'; }
+function wheel(s, lines) {
+  const mode = s.term.modes?.mouseTrackingMode;
+  if (!mode || mode === 'none') {
+    // No mouse reporting: Page Up / Page Down are the next best thing, one per half screen.
+    s.pageAcc = (s.pageAcc || 0) + lines;
+    const half = Math.max(4, s.term.rows >> 1);
+    while (Math.abs(s.pageAcc) >= half) { deck.write(s.id, s.pageAcc > 0 ? '\x1b[6~' : '\x1b[5~'); s.pageAcc -= Math.sign(s.pageAcc) * half; }
+    return;
+  }
+  const col = Math.max(1, s.term.cols >> 1), row = Math.max(1, s.term.rows >> 1);
+  const btn = lines > 0 ? 65 : 64;
+  const sgr = s.term._core?.coreMouseService?.activeEncoding !== 'DEFAULT';
+  const one = sgr ? `\x1b[<${btn};${col};${row}M` : `\x1b[M${String.fromCharCode(32 + btn, 32 + col, 32 + row)}`;
+  deck.write(s.id, one.repeat(Math.min(Math.abs(lines) > 100 ? 300 : 20, Math.abs(lines))));
+}
+
 function scrollTarget(lines) {
   if (!lines) return;
-  if (!S.overlay && active()) active().term.scrollLines(lines);
+  const s = active();
+  if (!S.overlay && s) { if (inAppScreen(s)) wheel(s, lines); else s.term.scrollLines(lines); }
   else if (S.overlay === 'changes') $('ch-body').scrollTop += lines * 23;
 }
 
@@ -1354,7 +1375,7 @@ function analog(now) {
         const s = active();
         if (!S.overlay && s) {
           const buf = s.term.buffer.active;
-          $('spin-sub').textContent = buf.viewportY >= buf.baseY ? 'at the latest · click: latest' : `${buf.baseY - buf.viewportY} lines up · click: latest`;
+          $('spin-sub').textContent = inAppScreen(s) ? 'scrolling Claude’s view' : buf.viewportY >= buf.baseY ? 'at the latest · click: latest' : `${buf.baseY - buf.viewportY} lines up · click: latest`;
         } else $('spin-sub').textContent = 'diff';
         c.hideAt = now + 700;
       }
