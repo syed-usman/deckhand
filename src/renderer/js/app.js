@@ -64,7 +64,7 @@ function arrowSeq(s, dir) {
   return (app ? '\x1bO' : '\x1b[') + ARROWS[dir];
 }
 
-async function openSession({ cwd, kind = 'claude', prompt } = {}) {
+async function openSession({ cwd, kind = 'claude', prompt, thread } = {}) {
   const pane = document.createElement('div');
   pane.className = 'term-pane';
   const host = document.createElement('div');
@@ -98,15 +98,17 @@ async function openSession({ cwd, kind = 'claude', prompt } = {}) {
   await document.fonts.ready;
   fit.fit();
 
-  const res = await deck.createSession({ cwd, kind, cols: term.cols, rows: term.rows });
+  const res = await deck.createSession({ cwd, kind, cols: term.cols, rows: term.rows, resume: thread ? { id: thread.id, file: thread.file } : undefined });
   if (!res || res.error) {
     term.dispose();
     pane.remove();
     if (!S.sessions.length) document.body.classList.add('no-tabs');
-    toast(res?.error === 'claude-not-found' ? `Claude Code not found (${res.command}). Open a shell from Home to install it.` : 'Could not start the session', true);
+    toast(res?.error === 'claude-not-found' ? `Claude Code not found (${res.command}). Open a shell from Home to install it.`
+      : res?.error === 'resume' ? `Could not continue that conversation: ${res.message}` : 'Could not start the session', true);
     return null;
   }
-  const s = { id: res.id, name: kind === 'shell' ? `shell · ${res.name}` : res.name, cwd: res.cwd, kind, term, fit, pane, status: 'idle', scanTimer: 0, scroll: 0, lastPrompt: '', pending: prompt || '', pendingTimer: 0, ask: null };
+  const short = (t) => (t.length > 28 ? `${t.slice(0, 27)}…` : t);
+  const s = { id: res.id, name: kind === 'shell' ? `shell · ${res.name}` : thread ? short(thread.title) : res.name, threadId: thread?.id, title: thread?.title, cwd: res.cwd, kind, term, fit, pane, status: 'idle', scanTimer: 0, scroll: 0, lastPrompt: '', pending: prompt || '', pendingTimer: 0, ask: null };
   term.onData((d) => deck.write(s.id, d));
   term.onResize(({ cols, rows }) => deck.resize(s.id, cols, rows));
   term.onBell(() => { if (active() !== s) toast(`${s.name} wants your attention`); pad.rumble(0.5, 0.7, 160); sfx('ask'); });
@@ -326,8 +328,10 @@ function renderHud() {
   switch (S.overlay) {
     case 'home': {
       const it = homeItems()[S.focus];
-      left = `${S.sessions.length} session${S.sessions.length === 1 ? '' : 's'} · ${projects.length} projects`;
-      hints = [hint('DPAD', 'move'), hint('A', 'open', 'A'), it?.cwd ? hint('Y', 'changes', 'Y') : '', it?.cwd ? hint('X', 'shell here', 'X') : '', hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : ''];
+      left = `${S.sessions.length} open · ${threads.length} recent`;
+      hints = it?.kind === 'thread'
+        ? [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', 'continue', 'A'), hint('R2', 'continue and say…', 'R2'), hint('X', 'new here', 'X'), hint('Y', 'changes', 'Y'), S.sessions.length ? hint('B', 'back', 'B') : '']
+        : [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', it?.kind === 'project' ? 'new conversation' : 'open', 'A'), it?.cwd ? hint('Y', 'changes', 'Y') : '', it?.cwd ? hint('X', 'shell here', 'X') : '', hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : ''];
       break;
     }
     case 'changes':
@@ -450,10 +454,29 @@ function closeOverlay(toSession = false) {
 
 // ------------------------------------------------------------------ home
 let projects = [];
+let threads = [];
+const SECTION = { session: 'Open now', thread: 'Recent conversations', project: 'Projects', new: 'Start', shell: 'Start', tutorial: 'More', config: 'More', fullscreen: 'More', quit: 'More' };
+const base = (p) => String(p || '').split('/').filter(Boolean).pop() || p;
+
+// Continues a saved conversation, or switches to it if it is already open.
+async function continueThread(t, prompt) {
+  const i = S.sessions.findIndex((s) => s.threadId === t.id && s.status !== 'exited');
+  closeOverlay(true);
+  if (i >= 0) { activate(i); if (prompt) sendText(prompt); return; }
+  await openSession({ cwd: t.cwd, thread: t, prompt });
+}
+
 function homeItems() {
   const live = new Set(S.sessions.map((s) => s.cwd));
+  const liveThreads = new Set(S.sessions.map((s) => s.threadId).filter(Boolean));
   const items = S.sessions.map((s, i) => ({ kind: 'session', i, name: s.name, cwd: s.cwd, status: s.status, session: s }));
-  for (const p of projects) if (!live.has(p.path)) items.push({ kind: 'project', name: p.name, cwd: p.path, git: p.git, mtime: p.mtime });
+  for (const t of threads) if (!liveThreads.has(t.id)) items.push({ kind: 'thread', name: t.title, cwd: t.cwdExists ? t.cwd : '', thread: t, mtime: t.mtime });
+  // Projects: git repositories in the project folders, plus folders recent conversations ran in.
+  const seen = new Set(live);
+  const folders = [...projects.map((p) => ({ name: p.name, path: p.path, git: p.git, mtime: p.mtime }))];
+  for (const t of threads) if (t.cwdExists && t.cwd !== config.home) folders.push({ name: base(t.cwd), path: t.cwd, mtime: t.mtime });
+  folders.sort((a, b) => b.mtime - a.mtime);
+  for (const p of folders) if (!seen.has(p.path)) { seen.add(p.path); items.push({ kind: 'project', name: p.name, cwd: p.path, git: p.git, mtime: p.mtime }); }
   items.push(
     { kind: 'new', name: '+ new project', end: `say its name ${glyph('R2')}`, about: 'Hold R2 and say a name, like “space game”. Deckhand creates the folder in your projects folder and starts Claude Code in it.' },
     { kind: 'shell', name: '› shell', about: 'A plain shell in your home folder: install or sign in to Claude Code, use git, anything else.' },
@@ -472,13 +495,18 @@ function ago(ms) {
 }
 
 async function renderHome(refresh = true) {
-  if (refresh) projects = await deck.listProjects();
+  if (refresh) [projects, threads] = await Promise.all([deck.listProjects(), deck.listThreads ? deck.listThreads() : []]);
   const items = homeItems();
   S.focus = Math.max(0, Math.min(items.length - 1, S.focus));
   let html = '', section = '';
   const head = (t) => { if (t !== section) { section = t; html += `<div class="sect">${t}</div>`; } };
   items.forEach((it, i) => {
-    head(it.kind === 'session' ? 'Sessions' : it.kind === 'project' ? 'Projects' : 'Actions');
+    head(SECTION[it.kind] || 'More');
+    if (it.kind === 'thread') {
+      const t = it.thread;
+      html += `<div class="row two ${i === S.focus ? 'focus' : ''}" data-i="${i}"><span class="tico">❯</span><span class="name">${esc(it.name)}<small>${esc(base(t.cwd))}${t.branch ? ` · ⎇ ${esc(t.branch)}` : ''}</small></span><span class="end">${ago(t.mtime)}</span></div>`;
+      return;
+    }
     const status = it.kind === 'session' ? `<span class="badge ${it.status === 'asking' ? 'y' : it.status === 'working' ? 'b' : 'g'}">${it.status === 'asking' ? 'needs you' : it.status === 'exited' ? 'ended' : it.status === 'working' ? 'working' : 'ready'}</span>` : '';
     const end = it.kind === 'project' ? ago(it.mtime) : it.end || '';
     const dot = it.kind === 'session' ? `<span class="dotc ${it.status}"></span>` : it.kind === 'project' ? '<span class="dotc"></span>' : '';
@@ -494,6 +522,7 @@ async function renderHomeDetail() {
   const it = homeItems()[S.focus];
   const el = $('home-detail');
   if (!it) { el.innerHTML = ''; return; }
+  if (it.kind === 'thread') { renderThreadDetail(it.thread); return; }
   if (!it.cwd) {
     el.innerHTML = `<div class="h1">${esc(it.name.replace(/^\W+\s*/, ''))}</div><p class="empty">${it.about || ''}</p>` +
       (!config.claudeFound && it.kind === 'shell' ? setupNote() : '') +
@@ -535,10 +564,42 @@ async function renderHomeDetail() {
   draw(await gitFor(want));
 }
 
+function renderThreadDetail(t) {
+  const el = $('home-detail');
+  const from = t.external ? (t.app ? `the ${t.app}` : 'another Claude home') : t.app || 'Claude Code';
+  el.innerHTML = `
+    <div class="h1 thread">${esc(t.title)}</div>
+    <div class="path">${esc(tilde(t.cwd || '?'))} · ${ago(t.mtime)} ago · from ${esc(from)}</div>
+    <div class="kv">
+      ${t.first ? `<div class="key">started with</div><div class="prose clamp">${esc(t.first)}</div>` : ''}
+      ${t.last && t.last !== t.first ? `<div class="key">you last said</div><div class="prose clamp">${esc(t.last)}</div>` : ''}
+      ${t.branch ? `<div class="key">branch</div><div>⎇ ${esc(t.branch)}</div>` : ''}
+    </div>
+    ${!t.cwdExists ? `<div class="setup">This conversation’s folder no longer exists, so it can’t be continued here.</div>` : ''}
+    ${t.external && t.cwdExists ? `<p class="empty">Continuing makes a copy in Deckhand with the whole history. The original in the ${esc(t.app || 'other app')} stays as it was.</p>` : ''}
+    ${!config.claudeFound ? setupNote() : ''}
+    ${t.cwdExists ? `<div class="actions">
+      <span class="btn primary" data-act="A">${glyph('A')}continue</span>
+      <span class="btn" data-act="R2">${glyph('R2')}continue and say…</span>
+      <span class="btn" data-act="X">${glyph('X')}new conversation here</span>
+      <span class="btn" data-act="Y">${glyph('Y')}review changes</span>
+    </div>` : ''}`;
+}
+
 function setupNote() {
   return `<div class="setup"><b>Claude Code isn’t installed where Deckhand can find it.</b><br>
     Open <b>› shell</b> and run <code>curl -fsSL https://claude.ai/install.sh | bash</code>, then <code>claude</code> once to sign in.
     Installed elsewhere? Set <code>claudeCommand</code> in the settings file.</div>`;
+}
+
+// L1 / R1 on Home: to the first row of the previous / next section.
+function jumpSection(dir) {
+  const sect = homeItems().map((it) => SECTION[it.kind] || 'More');
+  const starts = sect.map((s, i) => (i === 0 || s !== sect[i - 1] ? i : -1)).filter((i) => i >= 0);
+  const cur = starts.filter((i) => i <= S.focus).pop() ?? 0;
+  const k = starts.indexOf(cur);
+  const target = dir > 0 ? starts[Math.min(starts.length - 1, k + 1)] : S.focus > cur ? cur : starts[Math.max(0, k - 1)];
+  setHomeFocus(target);
 }
 
 function setHomeFocus(i) {
@@ -555,6 +616,12 @@ async function activateHome(alt = false) {
   if (!it) return;
   sfx('select');
   if (it.kind === 'session') { closeOverlay(true); activate(it.i); return; }
+  if (it.kind === 'thread') {
+    if (!it.thread.cwdExists) { toast('That conversation’s folder no longer exists', true); return; }
+    if (alt) { closeOverlay(true); await openSession({ cwd: it.thread.cwd }); return; }
+    await continueThread(it.thread);
+    return;
+  }
   if (it.kind === 'project') {
     const kind = alt ? 'shell' : 'claude';
     const existing = S.sessions.findIndex((s) => s.cwd === it.cwd && s.kind === kind);
@@ -776,6 +843,7 @@ async function startTalk(key = 'R2') {
   if (S.comp.fresh) {
     if (S.overlay === 'changes' && S.ch?.files[S.ch.i]) { S.comp.purpose = 'about'; S.comp.target = { cwd: S.ch.cwd, file: S.ch.files[S.ch.i].path }; }
     else if (S.overlay === 'home' && homeItems()[S.focus]?.kind === 'new') { S.comp.purpose = 'project'; S.comp.target = null; }
+    else if (S.overlay === 'home' && homeItems()[S.focus]?.kind === 'thread') { S.comp.purpose = 'to'; S.comp.target = { cwd: homeItems()[S.focus].cwd, thread: homeItems()[S.focus].thread }; }
     else if (S.overlay === 'home' && homeItems()[S.focus]?.cwd) { S.comp.purpose = 'to'; S.comp.target = { cwd: homeItems()[S.focus].cwd }; }
     else { S.comp.purpose = 'prompt'; S.comp.target = null; }
     $('composer-text').value = '';
@@ -833,7 +901,7 @@ function composerDown(b) {
     const { purpose, target } = S.comp;
     if (purpose === 'project') { closeOverlay(true); createProject(text); return; }
     if (purpose === 'about') { goSession(target.cwd, `About ${target.file}: ${text}`); sfx('select'); return; }
-    if (purpose === 'to') { goSession(target.cwd, text); sfx('select'); return; }
+    if (purpose === 'to') { if (target.thread) continueThread(target.thread, text); else goSession(target.cwd, text); sfx('select'); return; }
     closeOverlay();
     if (sendText(text)) sfx('select');
     else box.value = text;
@@ -1101,7 +1169,7 @@ function overlayDown(b) {
       else if (TALK.has(b)) startTalk(b);
       else if ((b === 'B' || b === 'START') && S.sessions.length) { sfx('back'); closeOverlay(true); }
       else if (b === 'UP' || b === 'DOWN') setHomeFocus(S.focus + (b === 'DOWN' ? 1 : -1));
-      else if (b === 'L1' || b === 'R1') setHomeFocus(S.focus + (b === 'R1' ? 5 : -5));
+      else if (b === 'L1' || b === 'R1') jumpSection(b === 'R1' ? 1 : -1);
       break;
     }
     case 'changes':

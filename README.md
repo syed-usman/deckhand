@@ -22,7 +22,7 @@ The Deck's on-screen keyboard is no way to pair-program. Deckhand puts every Cla
 - **Trackpads that do something.** Trace circles on the left pad to scroll (clockwise down, faster circles further). Rest your thumb on the right pad and a ring of eight prompts appears; slide and click to send.
 - **Permission prompts as choice cards.** When Claude asks to edit or run something, its own options appear as a card: <kbd>A</kbd> yes, <kbd>Y</kbd> always, <kbd>B</kbd> no, or hold <kbd>R2</kbd> to say what to do instead. The controller rumbles, even for a background session.
 - **Review changes with the controller.** <kbd>L5</kbd> opens every uncommitted file as a diff; the trackpad scrolls, <kbd>L1</kbd>/<kbd>R1</kbd> switch files, hold <kbd>R2</kbd> to ask Claude about the file you're looking at.
-- **Home is a project dashboard.** Sessions and git projects on the left; branch, last commit and uncommitted files of the selected one on the right.
+- **Pick up where you left off.** Home lists your recent Claude Code conversations, including ones from the terminal or the Claude desktop app, with their folder, branch and what you last said. Press A to continue one, or hold R2 to continue it with something new. Below them are your projects, for a new conversation in any of them.
 - **Works with any Steam controller layout.** Deckhand reads the Deck's own controller directly (Linux hidraw), so the trackpads and all four back grips work and nothing needs configuring in Steam.
 - **Hands-on tour.** On first launch, a tour lights up each control on Valve's Steam Deck art and waits for you to press it. Replay it from Home or the controls screen.
 - **No typing, ever.** Start new projects by saying their name; answer Claude by voice; everything else is a button.
@@ -30,7 +30,7 @@ The Deck's on-screen keyboard is no way to pair-program. Deckhand puts every Cla
 
 | Home | Changes |
 |---|---|
-| ![Home: projects and the selected project's git status](docs/screenshots/home.png) | ![Changes: file list and diff](docs/screenshots/changes.png) |
+| ![Home: recent conversations and projects](docs/screenshots/home.png) | ![Changes: file list and diff](docs/screenshots/changes.png) |
 | **Prompt ring** | **Voice** |
 | ![Prompt ring on the right trackpad](docs/screenshots/ring.png) | ![Voice composer](docs/screenshots/voice.png) |
 | **Controls** | **Tour** |
@@ -54,7 +54,7 @@ The Deck's on-screen keyboard is no way to pair-program. Deckhand puts every Cla
 | <kbd>L5</kbd> | Changes: review uncommitted files as diffs |
 | <kbd>L1</kbd> / <kbd>R1</kbd> | Previous / next session |
 | <kbd>L3</kbd> / <kbd>R3</kbd> | Tab (autocomplete) / jump to latest output |
-| <kbd>☰</kbd> | Home: sessions and projects |
+| <kbd>☰</kbd> | Home: open sessions, recent conversations, projects |
 | <kbd>⧉</kbd> | Controls map. Hold + ↑/↓ changes text size |
 
 When Claude asks for permission: D-pad chooses, <kbd>A</kbd> confirms, <kbd>Y</kbd> allows for the session, <kbd>B</kbd> declines.

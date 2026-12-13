@@ -50,6 +50,12 @@ export function createMockDeck() {
         { label: 'Status', text: 'Two-line status: done and next.' },
       ],
     }),
+    listThreads: async () => [
+      { id: '1', title: 'Enemy waves and difficulty curve', first: 'Add enemy waves that get harder every minute, with a boss at wave 5.', last: 'The boss is too fast on the Deck. Slow it down by a third and add a health bar.', cwd: '/home/deck/Projects/space-game', cwdExists: true, branch: 'feat/enemies', app: 'terminal', mtime: Date.now() - 9 * 60e3 },
+      { id: '2', title: 'Terminal setup like iTerm 2', first: 'You want a terminal experience like I have on iTerm 2 on Mac, right? Can you set everything up like that?', last: 'Can I also show my recent threads on the home screen and continue them?', cwd: '/home/deck/Projects/deckhand', cwdExists: true, external: true, app: 'Claude app', branch: 'main', mtime: Date.now() - 35 * 60e3 },
+      { id: '3', title: 'Fix flaky login test', first: 'The login test fails about one run in five. Find out why.', last: 'Ship it.', cwd: '/home/deck/Projects/website', cwdExists: true, app: 'terminal', branch: 'main', mtime: Date.now() - 5 * 3600e3 },
+      { id: '4', title: 'Zsh prompt and Atuin sync', first: 'Set up my zsh prompt like on my Mac and turn on Atuin sync.', last: 'Thanks, that works.', cwd: '/home/deck/Projects/dotfiles', cwdExists: true, app: 'terminal', mtime: Date.now() - 2 * 86400e3 },
+    ],
     listProjects: async () => [
       { name: 'space-game', path: '/home/deck/Projects/space-game', git: true, mtime: Date.now() - 12 * 60e3 },
       { name: 'deckhand', path: '/home/deck/Projects/deckhand', git: true, mtime: Date.now() - 2 * 3600e3 },

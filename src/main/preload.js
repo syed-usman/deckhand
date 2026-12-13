@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('deck', {
   listProjects: () => ipcRenderer.invoke('projects:list'),
   createProject: (name) => ipcRenderer.invoke('projects:create', name),
   createSession: (opts) => ipcRenderer.invoke('session:create', opts),
+  listThreads: () => ipcRenderer.invoke('threads:list'),
   write: (id, data) => ipcRenderer.send('session:write', id, data),
   resize: (id, cols, rows) => ipcRenderer.send('session:resize', id, cols, rows),
   kill: (id) => ipcRenderer.send('session:kill', id),

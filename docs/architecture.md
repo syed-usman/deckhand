@@ -13,6 +13,7 @@
 │  sessions        python3 pty_bridge.py <cols> <rows> claude …  (one per session)       │
 │  controller      python3 deckpad.py: Deck HID reports from /dev/hidraw → deckpad.js     │
 │  git.js          git status / diff / restore for Home and Changes (no shell)            │
+│  threads.js      recent conversations from ~/.claude/projects; claude --resume <id>      │
 │  app:// protocol serves the UI with cross-origin isolation (threads for Whisper)       │
 └───────────────┬───────────────────────────────────────────────────────────────────────┘
                 │ stdin / stdout = terminal bytes, fd 3 = "resize C R"
@@ -48,6 +49,7 @@ and the README controls table in the same change.
 ## Ideas for later
 
 - Per-project quick prompts (`.deckhand.json` in a repo).
+- Search recent conversations by voice.
 - Trackpad haptics (needs HID feature reports, which Node can't send without a native module).
 - Optional Claude Agent SDK backend for a fully custom, non-terminal UI, kept behind the same
   session interface so the controller layer doesn't change.

@@ -9,6 +9,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { loadConfig, configPath } = require('./config');
 const gitInfo = require('./git');
+const threads = require('./threads');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 // Python needs a real file, so the bridge is unpacked from the app archive.
@@ -112,10 +113,18 @@ function createProject(spoken) {
 }
 
 // ---------------------------------------------------------------- sessions
-function createSession({ cwd, cols, rows, kind }) {
+function createSession({ cwd, cols, rows, kind, resume }) {
   // kind "shell": a plain login shell (install/sign in to Claude Code, git, anything else).
   const resolved = kind === 'shell' ? { argv: [process.env.SHELL || '/bin/bash', '-l'], env: childEnv() } : resolveClaude();
   if (!resolved) return { error: 'claude-not-found', command: config.claudeCommand.join(' ') };
+  // resume: continue a saved conversation (its id and transcript file from threads:list).
+  if (resume && kind !== 'shell') {
+    let r;
+    try { r = threads.prepareResume(resume.id, resume.file); } catch (err) { r = { error: err.message }; }
+    if (r.error) return { error: 'resume', message: r.error };
+    cwd = r.cwd;
+    resolved.argv = [...resolved.argv, ...r.args];
+  }
   const dir = expand(cwd || '~');
   const id = nextId++;
   const child = spawn('python3', [BRIDGE, String(cols | 0 || 120), String(rows | 0 || 36), ...resolved.argv], {
@@ -131,8 +140,9 @@ function createSession({ cwd, cols, rows, kind }) {
   return { id, cwd: dir, name: path.basename(dir) || dir };
 }
 
-ipcMain.handle('config:get', () => ({ ...config, configPath: configPath(), claudeFound: !!resolveClaude() }));
+ipcMain.handle('config:get', () => ({ ...config, configPath: configPath(), claudeFound: !!resolveClaude(), home: os.homedir() }));
 ipcMain.handle('projects:list', () => listProjects());
+ipcMain.handle('threads:list', () => { try { return threads.list(config.recentConversations || 12); } catch { return []; } });
 ipcMain.handle('session:create', (_e, opts) => createSession(opts || {}));
 ipcMain.handle('projects:create', (_e, spoken) => createProject(spoken));
 ipcMain.on('session:write', (_e, id, data) => sessions.get(id)?.child.stdin.write(data));
