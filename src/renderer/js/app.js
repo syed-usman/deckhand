@@ -257,6 +257,8 @@ function scan(s) {
   if (askChanged && ask) S.askFocus = ask.options.findIndex((o) => o.n === ask.cursor);
   if (next !== prev) {
     s.status = next;
+    if (next === 'working' && prev !== 'asking') s.workSince = Date.now();
+    if (s === active()) renderUsage();
     if (next === 'asking') {
       sfx('ask');
       if (config.rumble !== false) pad.rumble(0.55, 0.8, 200);
@@ -273,7 +275,7 @@ function scan(s) {
 }
 
 function activate(i) {
-  if (!S.sessions.length) { S.active = -1; document.body.classList.add('no-tabs'); renderTabs(); renderHud(); renderAsk(); renderCrumb(); return; }
+  if (!S.sessions.length) { S.active = -1; document.body.classList.add('no-tabs'); renderTabs(); renderHud(); renderAsk(); renderCrumb(); renderUsage(); return; }
   S.active = (i + S.sessions.length) % S.sessions.length;
   S.sessions.forEach((s, j) => s.pane.classList.toggle('active', j === S.active));
   const s = active();
@@ -283,10 +285,11 @@ function activate(i) {
   renderAsk();
   renderCrumb();
   renderUsage();
-  gitFor(s.cwd).then(() => renderCrumb());
+  gitFor(s.cwd).then(() => { renderCrumb(); renderUsage(); });
+  loadActivity(s);
 }
 
-// ------------------------------------------------------------------ usage panel
+// ------------------------------------------------------------------ side panel
 deck.onSessionStatus?.((id, data) => {
   const s = byId(id);
   if (!s || !data) return;
@@ -312,38 +315,113 @@ function meter(label, pct, sub, note = '') {
 }
 const kTok = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1000)}k`);
 
+// Side panel: everything about the open tab at a glance. Project and branch, what Claude is doing,
+// context and plan limits, the session, uncommitted changes, Claude's recent actions, other tabs
+// that need you, and at the bottom any problem, the battery and the clock.
+const TOOL = {
+  Edit: ['✎', 'Edited'], MultiEdit: ['✎', 'Edited'], Write: ['✚', 'Wrote'], NotebookEdit: ['✎', 'Edited'],
+  Read: ['◎', 'Read'], Bash: ['›', 'Ran'], Grep: ['⌕', 'Searched'], Glob: ['⌕', 'Listed'],
+  WebFetch: ['↗', 'Opened'], WebSearch: ['⌕', 'Searched the web for'], Task: ['◇', 'Agent:'], Agent: ['◇', 'Agent:'],
+  TodoWrite: ['☐', 'Updated the plan'],
+};
+function dur(ms) {
+  const m = Math.round(ms / 60000);
+  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+async function loadActivity(s) {
+  if (!deck.sessionActivity || !s || s.kind !== 'claude') return;
+  s.activity = await deck.sessionActivity(s.id).catch(() => s.activity);
+  if (s === active()) renderUsage();
+}
+
+// Screens that cover the whole stage, panel included.
+const FULL_SCREENS = new Set(['home', 'changes', 'help', 'tutorial']);
 function renderUsage() {
   const el = $('usage');
   const s = active();
-  const show = S.usagePanel && s && s.kind === 'claude';
-  document.body.classList.toggle('has-usage', !!show);
+  const show = !!(S.usagePanel && s);
+  document.body.classList.toggle('has-usage', show);
   el.hidden = !show;
+  // Battery, clock and alerts sit at the bottom of the panel, or in the status bar without it.
+  // The panel's width is kept under full screens, so the terminal is not resized each time Home opens.
+  (show && !FULL_SCREENS.has(S.overlay) ? $('usage-foot') : $('hud-sys')).append($('sys'));
   if (!show) return;
   const d = s.info;
+  const g = S.git.get(s.cwd)?.data;
   let html = '';
-  const cw = d?.context_window;
-  if (cw && typeof cw.used_percentage === 'number') {
-    const size = cw.context_window_size;
-    const used = cw.total_input_tokens;
-    html += meter('context', cw.used_percentage, size && used != null ? `${kTok(used)} of ${kTok(size)} tokens` : 'of this conversation',
-      cw.used_percentage >= 80 ? 'Nearly full: Claude will compact soon. A new conversation starts fresh.' : '');
-  } else html += `<div class="w"><div class="lbl">context</div><div class="note">Shows after Claude’s first reply.</div></div>`;
-  const L = S.limits;
-  if (L?.five_hour) html += meter('5-hour limit', L.five_hour.used_percentage, untilText(L.five_hour.resets_at));
-  if (L?.seven_day) html += meter('weekly limit', L.seven_day.used_percentage, untilText(L.seven_day.resets_at));
-  if (!L) html += `<div class="w"><div class="lbl">plan limits</div><div class="note">The 5-hour and weekly limits show after Claude’s first reply, for Pro and Max plans.</div></div>`;
-  if (d?.model) {
-    const mins = Math.round((d.cost?.total_duration_ms || 0) / 60000);
-    html += `<div class="w"><div class="lbl">session</div><div class="kv2"><span>model</span><span>${esc(d.model.display_name || d.model.id || '')}</span>${d.effort?.level || typeof d.effort === 'string' ? `<span>effort</span><span>${esc(d.effort.level || d.effort)}</span>` : ''}<span>time</span><span>${mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h ${mins % 60}m`}</span></div></div>`;
+
+  // Where: project, folder, branch; and what Claude is doing.
+  const state = s.kind !== 'claude' ? ['', 'shell']
+    : s.status === 'asking' ? ['y', 'needs you · A / B']
+      : s.status === 'working' ? ['b', `working${s.workSince ? ` · ${dur(Date.now() - s.workSince).replace(/^0m$/, '<1m')}` : ''}`]
+        : s.status === 'exited' ? ['', 'session ended'] : ['g', 'ready'];
+  html += `<div class="w head"><div class="proj">${esc(s.cwd.split('/').pop() || s.cwd)}</div>
+    <div class="where">${esc(tilde(s.cwd).replace(/\/[^/]+$/, '') || '~')}${g?.branch ? ` · ⎇ ${esc(g.branch)}` : ''}</div>
+    <div class="state ${state[0]}"><i></i>${state[1]}</div></div>`;
+
+  if (s.kind === 'claude') {
+    const cw = d?.context_window;
+    if (cw && typeof cw.used_percentage === 'number') {
+      const size = cw.context_window_size, used = cw.total_input_tokens;
+      html += meter('context', cw.used_percentage, size && used != null ? `${kTok(used)} of ${kTok(size)} tokens` : 'of this conversation',
+        cw.used_percentage >= 80 ? 'Nearly full: Claude will compact soon. A new conversation starts fresh.' : '');
+    } else html += `<div class="w"><div class="lbl">context</div><div class="note">Shows after Claude’s first reply.</div></div>`;
+    // Plan limits, compact: one line and a thin bar each; the reset time is in the line.
+    const L = S.limits;
+    const lim = (name, x) => {
+      const p = Math.max(0, Math.min(100, Math.round(x.used_percentage)));
+      return `<div class="lim"><span>${name}</span><span class="r">${untilText(x.resets_at).replace(/^resets in /, '↻ ').replace(/ · .*$/, '')}</span><b>${p}%</b></div><div class="bar thin"><i class="${level(p)}" style="width:${p}%"></i></div>`;
+    };
+    if (L?.five_hour || L?.seven_day) html += `<div class="w"><div class="lbl">plan limits</div>${L.five_hour ? lim('5-hour', L.five_hour) : ''}${L.seven_day ? lim('weekly', L.seven_day) : ''}</div>`;
+    if (d?.model) {
+      const c = d.cost || {};
+      const eff = d.effort?.level || (typeof d.effort === 'string' ? d.effort : '');
+      html += `<div class="w"><div class="lbl">session</div><div class="kv2">
+        <span>model</span><span>${esc(d.model.display_name || d.model.id || '')}${eff ? ` · ${esc(eff)}` : ''}</span>
+        <span>time</span><span>${dur(c.total_duration_ms || 0)}${c.total_lines_added || c.total_lines_removed ? ` · <em class="add">+${c.total_lines_added || 0}</em> <em class="del">−${c.total_lines_removed || 0}</em> lines` : ''}</span>
+      </div></div>`;
+    }
   }
-  el.innerHTML = html;
+
+  // Uncommitted changes in this folder.
+  if (g?.git) {
+    const files = g.files || [];
+    html += `<div class="w"><div class="lbl">changes<b class="small">${files.length ? `${files.length} file${files.length > 1 ? 's' : ''}` : 'clean'}</b></div>`;
+    if (files.length) {
+      html += `<div class="ufiles">${files.slice(0, 4).map((f) => `<div><span class="st ${f.status}">${f.status}</span><span class="fn">${esc(f.path.split('/').pop())}</span><span class="n">${f.add ? `<em class="add">+${f.add}</em>` : ''}${f.del ? ` <em class="del">−${f.del}</em>` : ''}</span></div>`).join('')}</div>`;
+      html += `<div class="sub">${files.length > 4 ? `${files.length - 4} more · ` : ''}${glyph('L5')} review</div>`;
+    } else if (g.lastCommit) html += `<div class="sub clamp">last commit ${esc(g.lastCommit.when)}: ${esc(g.lastCommit.subject)}</div>`;
+    html += '</div>';
+  }
+
+  // Claude's recent actions.
+  if (s.kind === 'claude' && s.activity?.length) {
+    html += `<div class="w"><div class="lbl">recent</div><div class="acts">${s.activity.slice(0, 5).map((a) => {
+      const [ico, verb] = TOOL[a.tool] || ['•', a.tool.replace(/^mcp__[^_]+__/, '')];
+      return `<div><span class="ico">${ico}</span><span class="what">${a.desc ? esc(a.desc) : `${esc(verb)} ${esc(a.what)}`}</span><span class="n">${a.at ? ago(a.at) : ''}</span></div>`;
+    }).join('')}</div></div>`;
+  }
+
+  // Other tabs that are waiting for you or still working.
+  const others = S.sessions.filter((o) => o !== s && o.kind === 'claude' && (o.status === 'asking' || o.status === 'working'));
+  if (others.length) {
+    html += `<div class="w"><div class="lbl">other tabs<b class="small">${glyph('L1')}${glyph('R1')}</b></div><div class="acts">${others.map((o) => `<div><span class="dotc ${o.status}"></span><span class="what">${esc(o.name)}</span><span class="n ${o.status === 'asking' ? 'y' : ''}">${o.status === 'asking' ? 'needs you' : 'working'}</span></div>`).join('')}</div></div>`;
+  }
+  $('usage-body').innerHTML = html;
 }
-setInterval(() => { if (!document.hidden) renderUsage(); }, 30000);
+// Keeps the panel current: changes and Claude's actions every 5 s while it is shown.
+setInterval(async () => {
+  const s = active();
+  if (document.hidden || !S.usagePanel || !s) return;
+  await gitFor(s.cwd, 4500);
+  if (s.kind === 'claude') await loadActivity(s);
+  renderUsage();
+}, 5000);
 function toggleUsage() {
   S.usagePanel = !S.usagePanel;
   try { localStorage.setItem('deckhand.usagePanel', String(S.usagePanel)); } catch { /* private mode */ }
   renderUsage();
-  toast(`Usage panel ${S.usagePanel ? 'on' : 'off'}`);
+  toast(`Side panel ${S.usagePanel ? 'on' : 'off'}`);
 }
 
 // Closing a tab that is still running asks once: a second press within 3 s closes it.
@@ -627,6 +705,7 @@ function openOverlay(name) {
   active()?.term.blur();
   renderAsk();
   renderCrumb();
+  renderUsage();
 }
 // Returns to the previous screen; toSession: straight to the terminal.
 function closeOverlay(toSession = false) {
@@ -640,6 +719,7 @@ function closeOverlay(toSession = false) {
   active()?.term.focus();
   renderAsk();
   renderCrumb();
+  renderUsage();
 }
 
 // ------------------------------------------------------------------ home
@@ -674,7 +754,7 @@ function homeItems() {
     { kind: 'shell', name: '› shell', about: 'A plain shell in your home folder: install or sign in to Claude Code, use git, anything else.' },
     { kind: 'theme', name: '◐ theme', end: S.theme, about: 'Zed’s built-in themes. <b>A</b> or <b>→</b>: next theme · <b>X</b> or <b>←</b>: previous. It changes as you press, and Deckhand remembers it.' },
     { kind: 'textsize', name: 'Aa text size', end: `${Math.round(S.zoom * 100)}%`, about: 'Size of everything: Home, the tour, cards and the terminal. <b>A</b> or <b>→</b>: bigger · <b>X</b> or <b>←</b>: smaller. It changes as you press. In a session, hold <b>⧉</b> and press up or down to change only the terminal text.' },
-    { kind: 'usage', name: '▥ usage panel', end: S.usagePanel ? 'on' : 'off', about: 'A panel beside the terminal: how full the conversation’s context is, and your plan’s 5-hour and weekly limits with when they reset. <b>A</b>: turn on or off.' },
+    { kind: 'usage', name: '▥ side panel', end: S.usagePanel ? 'on' : 'off', about: 'A panel beside the terminal: the project and branch, what Claude is doing, context and plan limits, uncommitted changes, Claude’s recent actions, other tabs that need you, and the battery and clock. <b>A</b>: turn on or off.' },
     { kind: 'tutorial', name: '? controls tour', about: 'The two-minute tour of every control.' },
     { kind: 'config', name: '⚙ settings file', about: `Opens ${esc(config.configPath || 'config.json')} in your text editor. Restart Deckhand after editing.` },
     { kind: 'fullscreen', name: '⛶ toggle fullscreen' },

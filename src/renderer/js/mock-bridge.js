@@ -64,6 +64,13 @@ export function createMockDeck() {
       { name: 'website', path: '/home/deck/Projects/website', git: true, mtime: Date.now() - 3 * 86400e3 },
       { name: 'notes', path: '/home/deck/Projects/notes', git: false, mtime: Date.now() - 6 * 86400e3 },
     ],
+    sessionActivity: async () => [
+      { tool: 'Bash', what: 'npm test -- spawner', at: Date.now() - 40e3 },
+      { tool: 'Edit', what: 'world.ts', at: Date.now() - 2 * 60e3 },
+      { tool: 'Write', what: 'spawner.test.ts', at: Date.now() - 4 * 60e3 },
+      { tool: 'Write', what: 'spawner.ts', at: Date.now() - 6 * 60e3 },
+      { tool: 'Grep', what: 'enemies.forEach', at: Date.now() - 9 * 60e3 },
+    ],
     gitSummary: async (cwd) => (/notes$/.test(cwd) ? { git: false } : {
       git: true, branch: 'feat/enemies', add: 118, del: 9,
       lastCommit: { subject: 'Add wave counter to the HUD', when: '2 hours ago' },
@@ -103,7 +110,7 @@ export function createMockDeck() {
         prompt(id);
         const now = Date.now() / 1000;
         if (kind !== 'shell') setTimeout(() => statusFns.forEach((fn) => fn(id, {
-          model: { id: 'claude-opus-5-5', display_name: 'Opus 5.5' }, effort: { level: 'high' }, cost: { total_duration_ms: 47 * 60e3 },
+          model: { id: 'claude-opus-5-5', display_name: 'Opus 5.5' }, effort: { level: 'high' }, cost: { total_duration_ms: 47 * 60e3, total_api_duration_ms: 21 * 60e3, total_lines_added: 118, total_lines_removed: 9 },
           context_window: { used_percentage: 38, total_input_tokens: 76000, context_window_size: 200000 },
           rate_limits: { five_hour: { used_percentage: 64, resets_at: now + 2 * 3600 + 14 * 60 }, seven_day: { used_percentage: 41, resets_at: now + 3 * 86400 + 5 * 3600 } },
         })), 400);

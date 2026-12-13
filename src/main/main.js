@@ -221,6 +221,39 @@ function takeRestore() {
   } catch { return []; }
 }
 
+// ---------------------------------------------------------------- activity
+// Claude's recent actions in a session (files edited, commands run, …), read from the end of its
+// transcript, for the side panel. Only Claude Code's own transcripts are read.
+function activity(file) {
+  if (!file || !file.endsWith('.jsonl') || !path.resolve(file).includes(`${path.sep}.claude${path.sep}projects${path.sep}`)) return [];
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    const len = Math.min(size, 768 * 1024);
+    const buf = Buffer.alloc(len);
+    fs.readSync(fd, buf, 0, len, size - len);
+    const lines = buf.toString('utf8').split('\n');
+    if (len < size) lines.shift(); // partial first line
+    const out = [];
+    for (let i = lines.length - 1; i >= 0 && out.length < 8; i--) {
+      let e;
+      try { e = JSON.parse(lines[i]); } catch { continue; }
+      if (e.type !== 'assistant' || e.isSidechain || !Array.isArray(e.message?.content)) continue;
+      const blocks = e.message.content.filter((b) => b.type === 'tool_use');
+      for (let j = blocks.length - 1; j >= 0 && out.length < 8; j--) {
+        const b = blocks[j], inp = b.input || {};
+        const file = inp.file_path || inp.notebook_path || inp.path || '';
+        const what = file ? path.basename(String(file))
+          : inp.command ? String(inp.command).split('\n')[0]
+            : inp.pattern || inp.url || inp.query || inp.description || inp.prompt || '';
+        out.push({ tool: String(b.name || ''), what: String(what).slice(0, 120), desc: b.name === 'Bash' && inp.description ? String(inp.description).slice(0, 120) : '', at: Date.parse(e.timestamp) || 0 });
+      }
+    }
+    return out;
+  } catch { return []; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* closed */ } }
+}
+
 // ---------------------------------------------------------------- sessions
 function createSession({ cwd, cols, rows, kind, resume, web }) {
   // kind "shell": a plain login shell (install/sign in to Claude Code, git, anything else).
@@ -272,7 +305,10 @@ function createSession({ cwd, cols, rows, kind, resume, web }) {
       const st = fs.statSync(statusFile);
       if (st.mtimeMs === statusSeen) return;
       statusSeen = st.mtimeMs;
-      send('session:status', id, JSON.parse(fs.readFileSync(statusFile, 'utf8')));
+      const data = JSON.parse(fs.readFileSync(statusFile, 'utf8'));
+      const rec = sessions.get(id);
+      if (rec && typeof data.transcript_path === 'string') rec.transcript = data.transcript_path;
+      send('session:status', id, data);
     } catch { /* not written yet */ }
   }, 1000);
   child.on('exit', (code) => {
@@ -289,6 +325,7 @@ function createSession({ cwd, cols, rows, kind, resume, web }) {
 ipcMain.handle('config:get', () => ({ ...config, configPath: configPath(), claudeFound: !!resolveClaude(), home: os.homedir() }));
 ipcMain.handle('projects:list', () => listProjects());
 ipcMain.handle('claude:check', () => !!resolveClaude());
+ipcMain.handle('session:activity', (_e, id) => activity(sessions.get(id)?.transcript));
 ipcMain.handle('clipboard:read', () => clipboard.readText() || clipboard.readText('selection'));
 ipcMain.on('clipboard:write', (_e, text) => { clipboard.writeText(String(text)); });
 ipcMain.on('app:open-url', (_e, url) => openUrl(url));

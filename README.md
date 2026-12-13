@@ -27,7 +27,7 @@ The Deck's on-screen keyboard is no way to pair-program. Deckhand puts every Cla
 - **Review changes with the controller.** <kbd>L5</kbd> opens every uncommitted file as a diff; the trackpad scrolls, <kbd>L1</kbd>/<kbd>R1</kbd> switch files, hold <kbd>R2</kbd> to ask Claude about the file you're looking at.
 - **Pick up where you left off.** Home lists your recent Claude Code conversations, including ones from the terminal or the Claude desktop app, with their folder, branch and what you last said. Press A to continue one, or hold R2 to continue it with something new. Below them are your projects, for a new conversation in any of them.
 - **Claude Code on the web.** Home → ↗ Claude Code on the web: paste a session's claude.ai/code link (R5) to open it on the Deck.
-- **Usage panel.** Beside the terminal: how full the conversation's context is, and your plan's 5-hour and weekly limits with when they reset (read from Claude Code's status line data). Toggle it on Home under More.
+- **Side panel.** Beside the terminal, everything about the open tab: the project and branch, whether Claude is working or needs you, how full the context is, your plan's 5-hour and weekly limits, the session's model and lines changed, uncommitted files, Claude's last few actions, other tabs waiting for you, and the battery and clock (there's no title bar, so the terminal gets the space). Toggle it on Home under More.
 - **Looks right in Game Mode.** `python3 scripts/steam-art.py` gives Deckhand's Steam library entry its artwork (capsules, hero, logo, icon); the install script runs it too.
 - **Screen stays on while you work.** Trackpad and button input read straight from the controller doesn't count as activity for the desktop, so Deckhand keeps the screen on (and the Deck awake) while you use it or Claude is working, and hands back to the system's own timers after 15 minutes with neither (`keepScreenOnMinutes`).
 - **Restart and reopen.** Home → ⟳ restart quits and starts Deckhand again and reopens your tabs: Claude conversations continue where they were, shells reopen in their folder. When a new AppImage is put in place of the running one, Deckhand says so and the restart picks it up.
@@ -110,7 +110,7 @@ Already have Claude Code inside a distrobox or toolbox? Point Deckhand at it (se
   "claudeCommand": ["claude"],              // or ["distrobox", "enter", "dev", "--", "claude"]
   "claudeArgs": [],                         // extra CLI flags for every session
   "projectRoots": ["~/Projects", "~/code"], // folders listed on the Home screen
-  "usagePanel": true, // context + plan limits panel; gives Deckhand's sessions a status line command
+  "usagePanel": true, // side panel (project, context, limits, changes, recent actions); gives Deckhand's sessions a status line command
   "theme": "One Dark", // starting theme; changing it on Home is remembered over this
   "browser": ["flatpak", "run", "com.google.Chrome"], // links and sign-in; [] = system default
   "fullscreen": "auto",                     // true, false, or "auto" (when launched from Steam)
