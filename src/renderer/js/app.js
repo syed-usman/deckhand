@@ -25,6 +25,7 @@ const S = {
   selectCombo: false,
   fontSize: +(localStorage.getItem('deckhand.fontSize') || 0) || config.fontSize || 15,
   theme: localStorage.getItem('deckhand.theme') || config.theme || 'One Dark',
+  zoom: +(localStorage.getItem('deckhand.zoom') || 0) || 1,
   comp: { listening: false, busy: false, fresh: false, purpose: 'prompt', target: null, key: 'R2' },
   tut: { i: 0, got: new Set(), busy: false, listening: false, voiceFailed: false },
   wheelPractice: false,
@@ -72,12 +73,28 @@ function applyTheme(name, announce = false) {
   try { localStorage.setItem('deckhand.theme', t.name); } catch { /* private mode */ }
   if (announce) toast(`Theme: ${t.name}`);
 }
+// Text size for the whole app (Home, tour, cards and the terminal together), applied at once.
+const ZOOMS = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4];
+function applyZoom(z) {
+  S.zoom = z;
+  if (deck.setZoom) deck.setZoom(z);
+  else document.documentElement.style.zoom = String(z);
+  try { localStorage.setItem('deckhand.zoom', String(z)); } catch { /* private mode */ }
+}
+function stepZoom(dir) {
+  const i = ZOOMS.reduce((best, z, k) => (Math.abs(z - S.zoom) < Math.abs(ZOOMS[best] - S.zoom) ? k : best), 0);
+  const next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + dir))];
+  if (next === S.zoom) { toast(dir > 0 ? 'Already the largest size' : 'Already the smallest size'); return; }
+  applyZoom(next);
+  toast(`Text size ${Math.round(next * 100)}%`);
+}
 function cycleTheme(dir) {
   const i = THEMES.findIndex((t) => t.name === S.theme);
   applyTheme(THEMES[(i + dir + THEMES.length) % THEMES.length].name, true);
 }
 
 applyTheme(S.theme);
+applyZoom(S.zoom);
 
 // ------------------------------------------------------------------ sessions
 const KEYS = { ENTER: '\r', ESC: '\x1b', TAB: '\t', SHIFT_TAB: '\x1b[Z' };
@@ -518,7 +535,7 @@ function homeItems() {
     { kind: 'new', name: '+ new project', end: `say its name ${glyph('R2')}`, about: 'Hold R2 and say a name, like “space game”. Deckhand creates the folder in your projects folder and starts Claude Code in it.' },
     { kind: 'shell', name: '› shell', about: 'A plain shell in your home folder: install or sign in to Claude Code, use git, anything else.' },
     { kind: 'theme', name: '◐ theme', end: S.theme, about: 'Zed’s built-in themes. <b>A</b> or <b>→</b>: next theme · <b>X</b> or <b>←</b>: previous. It changes as you press, and Deckhand remembers it.' },
-    { kind: 'textsize', name: 'Aa text size', end: String(S.fontSize), about: 'Size of the terminal text. <b>A</b> or <b>→</b>: bigger · <b>X</b> or <b>←</b>: smaller. In a session, hold <b>⧉</b> and press up or down.' },
+    { kind: 'textsize', name: 'Aa text size', end: `${Math.round(S.zoom * 100)}%`, about: 'Size of everything: Home, the tour, cards and the terminal. <b>A</b> or <b>→</b>: bigger · <b>X</b> or <b>←</b>: smaller. It changes as you press. In a session, hold <b>⧉</b> and press up or down to change only the terminal text.' },
     { kind: 'tutorial', name: '? controls tour', about: 'The two-minute tour of every control.' },
     { kind: 'config', name: '⚙ settings file', about: `Opens ${esc(config.configPath || 'config.json')} in your text editor. Restart Deckhand after editing.` },
     { kind: 'fullscreen', name: '⛶ toggle fullscreen' },
@@ -672,7 +689,7 @@ async function activateHome(alt = false) {
   if (it.kind === 'new') { newProject(); return; }
   if (it.kind === 'tutorial') { startTutorial(); return; }
   if (it.kind === 'theme') { cycleTheme(alt ? -1 : 1); renderHome(false); return; }
-  if (it.kind === 'textsize') { setFont(alt ? -1 : 1); renderHome(false); return; }
+  if (it.kind === 'textsize') { stepZoom(alt ? -1 : 1); renderHome(false); return; }
   if (it.kind === 'shell') { closeOverlay(true); await openSession({ cwd: '~', kind: 'shell' }); return; }
   if (it.kind === 'cloud') { closeOverlay(true); await openSession({ cwd: '~', teleport: true }); return; }
   if (it.kind === 'config') { deck.openConfig(); toast('Opened the settings file. Restart Deckhand after editing.'); return; }
@@ -1046,7 +1063,7 @@ function startTutorial() {
 // The Deck as large as the space between the progress bar and the step card allows.
 function drawTutDeck() {
   const wrap = $('tut-deck');
-  const w = Math.round(Math.max(480, Math.min(wrap.clientWidth - 40, ((wrap.clientHeight - 84) * 1024) / 414, 1100)));
+  const w = Math.round(Math.max(260, Math.min(wrap.clientWidth - 40, ((wrap.clientHeight - 90) * 1024) / 414, 1100)));
   if (wrap.dataset.w !== String(w)) { wrap.innerHTML = deckMap(w); wrap.dataset.w = w; }
 }
 new ResizeObserver(() => { if (S.overlay === 'tutorial') { drawTutDeck(); renderTutParts(); } }).observe($('tut-deck'));
@@ -1229,7 +1246,7 @@ function overlayDown(b) {
     case 'home': {
       const it = homeItems()[S.focus];
       if (it?.kind === 'theme' && ['A', 'X', 'LEFT', 'RIGHT'].includes(b)) { cycleTheme(b === 'A' || b === 'RIGHT' ? 1 : -1); renderHome(false); }
-      else if (it?.kind === 'textsize' && ['A', 'X', 'LEFT', 'RIGHT'].includes(b)) { setFont(b === 'A' || b === 'RIGHT' ? 1 : -1); renderHome(false); }
+      else if (it?.kind === 'textsize' && ['A', 'X', 'LEFT', 'RIGHT'].includes(b)) { stepZoom(b === 'A' || b === 'RIGHT' ? 1 : -1); renderHome(false); }
       else if (b === 'A') activateHome();
       else if (b === 'X' && it?.cwd) activateHome(true);
       else if ((b === 'Y' || b === 'L5') && it?.cwd) openChanges(it.cwd);

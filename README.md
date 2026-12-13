@@ -24,7 +24,7 @@ The Deck's on-screen keyboard is no way to pair-program. Deckhand puts every Cla
 - **Review changes with the controller.** <kbd>L5</kbd> opens every uncommitted file as a diff; the trackpad scrolls, <kbd>L1</kbd>/<kbd>R1</kbd> switch files, hold <kbd>R2</kbd> to ask Claude about the file you're looking at.
 - **Pick up where you left off.** Home lists your recent Claude Code conversations, including ones from the terminal or the Claude desktop app, with their folder, branch and what you last said. Press A to continue one, or hold R2 to continue it with something new. Below them are your projects, for a new conversation in any of them.
 - **Cloud sessions.** Home → ☁ cloud sessions opens Claude Code's own list of your cloud sessions (claude.ai/code) so you can pull one down and continue it.
-- **Zed's themes.** One Dark, One Light, Ayu Dark / Mirage / Light and Gruvbox Dark / Light, plus text size, both on Home under More and remembered.
+- **Zed's themes.** One Dark, One Light, Ayu Dark / Mirage / Light and Gruvbox Dark / Light, plus a text size for the whole app (80–140%), both on Home under More, applied as you press and remembered.
 - **Works with any Steam controller layout.** Deckhand reads the Deck's own controller directly (Linux hidraw), so the trackpads and all four back grips work and nothing needs configuring in Steam.
 - **Hands-on tour.** On first launch, a tour lights up each control on Valve's Steam Deck art and waits for you to press it. Replay it from Home or the controls screen.
 - **No typing, ever.** Start new projects by saying their name; answer Claude by voice; everything else is a button.

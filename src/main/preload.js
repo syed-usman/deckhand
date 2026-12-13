@@ -1,7 +1,7 @@
 // The only bridge between the UI and the system. Keep it small.
 'use strict';
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 contextBridge.exposeInMainWorld('deck', {
   getConfig: () => ipcRenderer.invoke('config:get'),
@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('deck', {
   quit: () => ipcRenderer.send('app:quit'),
   toggleFullscreen: () => ipcRenderer.send('app:toggle-fullscreen'),
   openConfig: () => ipcRenderer.send('app:open-config'),
+  setZoom: (f) => webFrame.setZoomFactor(Math.max(0.7, Math.min(1.6, Number(f) || 1))),
   readClipboard: () => ipcRenderer.invoke('clipboard:read'),
   openUrl: (url) => ipcRenderer.send('app:open-url', String(url)),
   diag: (line) => ipcRenderer.send('diag:log', String(line).slice(0, 2000)),
