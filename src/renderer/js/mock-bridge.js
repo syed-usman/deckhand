@@ -33,7 +33,7 @@ export function createMockDeck() {
 
   return {
     getConfig: async () => ({
-      claudeFound: true,
+      claudeFound: !new URLSearchParams(location.search).has('noclaude'),
       configPath: '~/.config/deckhand/config.json (preview)',
       fontSize: 15,
       sounds: true,
@@ -130,6 +130,7 @@ export function createMockDeck() {
     onData: (fn) => dataFns.push(fn),
     onExit: (fn) => exitFns.push(fn),
     quit: () => {},
+    checkClaude: async () => !new URLSearchParams(location.search).has('noclaude'),
     // Preview: a restart reloads the page and reopens one sample tab.
     restart: async (tabs) => { sessionStorage.setItem('deckhand.mockRestore', JSON.stringify(tabs.map((t) => ({ kind: 'claude', cwd: '/home/deck/Projects/space-game', name: t.name, active: t.active, conversation: null })))); location.reload(); return { ok: true }; },
     takeRestore: async () => { const r = JSON.parse(sessionStorage.getItem('deckhand.mockRestore') || '[]'); sessionStorage.removeItem('deckhand.mockRestore'); return r; },

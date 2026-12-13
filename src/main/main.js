@@ -281,6 +281,7 @@ function createSession({ cwd, cols, rows, kind, resume, web }) {
 
 ipcMain.handle('config:get', () => ({ ...config, configPath: configPath(), claudeFound: !!resolveClaude(), home: os.homedir() }));
 ipcMain.handle('projects:list', () => listProjects());
+ipcMain.handle('claude:check', () => !!resolveClaude());
 ipcMain.handle('clipboard:read', () => clipboard.readText() || clipboard.readText('selection'));
 ipcMain.on('clipboard:write', (_e, text) => { clipboard.writeText(String(text)); });
 ipcMain.on('app:open-url', (_e, url) => openUrl(url));

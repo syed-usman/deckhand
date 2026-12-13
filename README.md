@@ -78,31 +78,26 @@ Steam normally decides what an app sees from the controller: in Desktop Mode it 
 
 ## Install on a Steam Deck
 
-1. Switch to **Desktop Mode**.
-2. Download the latest `Deckhand-x.y.z-x86_64.AppImage` from [Releases](https://github.com/syed-usman/deckhand/releases/latest).
-   Prefer Flatpak? Download `Deckhand-x.y.z-x86_64.flatpak` instead and run `flatpak install --user Deckhand-*.flatpak`, then skip to step 4.
-3. Install it for your user (puts it in `~/Applications` and adds a menu entry):
+1. Switch to **Desktop Mode** and open **Konsole**.
+2. Install (or update) Deckhand for your user, no root needed:
    ```bash
-   bash scripts/install.sh ~/Downloads/Deckhand-*.AppImage
+   curl -fsSL https://raw.githubusercontent.com/syed-usman/deckhand/main/scripts/install.sh | bash
    ```
-   Or just mark the AppImage executable and double-click it.
-4. **Add it to Steam:** Steam → Games → *Add a Non-Steam Game to My Library…* → tick **Deckhand**.
-5. **Controller layout:** nothing to set. Deckhand reads the controller directly, whatever layout Steam uses.
-6. **First launch** starts the controls tour (about two minutes). It also downloads the speech model in the background.
-7. **Claude Code:** if it isn't installed yet, open Deckhand → **Shell** and run
-   ```bash
-   curl -fsSL https://claude.ai/install.sh | bash
-   ```
-   then start `claude` once to sign in. After that, pick a project and play.
+   It downloads the latest AppImage from [Releases](https://github.com/syed-usman/deckhand/releases/latest) into `~/Applications` and adds a menu entry.
+   Prefer Flatpak? Download `Deckhand-x.y.z-x86_64.flatpak` from Releases and run `flatpak install --user Deckhand-*.flatpak` instead.
+3. **Add it to Steam:** Steam → Games → *Add a Non-Steam Game to My Library…* → tick **Deckhand**. Run the install command again afterwards to give it its Steam artwork.
+4. **Controller layout:** nothing to set. Deckhand reads the controller directly, whatever layout Steam uses (see [Troubleshooting](#troubleshooting) if the right trackpad moves the pointer).
+5. **First launch** starts the controls tour (about two minutes). It also downloads the speech model in the background.
+6. **Claude Code:** if it isn't installed yet, Home shows **⤓ install Claude Code**. Press A, then A again in the shell it opens to run Claude Code's official installer, and run `claude` once to sign in. Deckhand notices it by itself.
 
 Already have Claude Code inside a distrobox or toolbox? Point Deckhand at it (see Settings below).
 
-**Updating:** put the new AppImage in place of the old one (`~/Applications/Deckhand.AppImage`). Deckhand notices, and Home → ⟳ restart starts the new version with your tabs reopened.
+**Updating:** run the install command again. Deckhand notices the new version, and Home → ⟳ restart starts it with your tabs reopened.
 
 ## Troubleshooting
 
 - **The right trackpad moves the mouse pointer.** Deckhand reads the trackpad itself, but Steam's layout also turns it into a mouse (in Desktop Mode it always does). Start Deckhand from your Steam library, then on its page: controller icon → Edit Layout → Trackpads → Right Trackpad → Behavior: None. That layout applies only to Deckhand.
-- **"Claude Code not found".** Open Home → › shell and install it (step 7 above), or set `claudeCommand` if it lives in a distrobox.
+- **"Claude Code not found".** Use Home → ⤓ install Claude Code (step 6 above), or set `claudeCommand` if it lives in a distrobox.
 - **The screen turns off.** Deckhand keeps it on while you use it or Claude is working, then hands back to the system after `keepScreenOnMinutes` (15). Desktop Mode's own timers are in System Settings → Power Management; Game Mode's are in Steam → Settings → Display and Power.
 - **Something else.** `~/.config/deckhand/diagnostics.log` says how the controller is read; attach it to an [issue](https://github.com/syed-usman/deckhand/issues/new/choose).
 

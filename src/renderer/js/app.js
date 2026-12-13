@@ -110,7 +110,7 @@ function arrowSeq(s, dir) {
   return (app ? '\x1bO' : '\x1b[') + ARROWS[dir];
 }
 
-async function openSession({ cwd, kind = 'claude', prompt, thread, web } = {}) {
+async function openSession({ cwd, kind = 'claude', prompt, thread, web, typeOnly = false } = {}) {
   const pane = document.createElement('div');
   pane.className = 'term-pane';
   const host = document.createElement('div');
@@ -158,7 +158,7 @@ async function openSession({ cwd, kind = 'claude', prompt, thread, web } = {}) {
     return null;
   }
   const short = (t) => (t.length > 28 ? `${t.slice(0, 27)}…` : t);
-  const s = { id: res.id, name: kind === 'shell' ? `shell · ${res.name}` : thread ? short(thread.title) : web ? 'on the web' : res.name, threadId: thread?.id, title: thread?.title, cwd: res.cwd, kind, term, fit, pane, status: 'idle', scanTimer: 0, scroll: 0, lastPrompt: '', pending: prompt || '', pendingTimer: 0, ask: null };
+  const s = { id: res.id, name: kind === 'shell' ? `shell · ${res.name}` : thread ? short(thread.title) : web ? 'on the web' : res.name, threadId: thread?.id, title: thread?.title, cwd: res.cwd, kind, term, fit, pane, status: 'idle', scanTimer: 0, scroll: 0, lastPrompt: '', pending: prompt || '', pendingTypeOnly: typeOnly, pendingTimer: 0, ask: null };
   term.onData((d) => deck.write(s.id, d));
   term.onResize(({ cols, rows }) => deck.resize(s.id, cols, rows));
   term.onBell(() => { if (active() !== s) toast(`${s.name} wants your attention`); pad.rumble(0.5, 0.7, 160); sfx('ask'); });
@@ -192,7 +192,7 @@ deck.onData((id, bytes) => {
   if (s.pending) {
     // A new Claude session: send the queued prompt once its startup output has settled.
     clearTimeout(s.pendingTimer);
-    s.pendingTimer = setTimeout(() => { const p = s.pending; s.pending = ''; if (p) sendText(p, true, s); }, 1500);
+    s.pendingTimer = setTimeout(() => { const p = s.pending; s.pending = ''; if (p) sendText(p, !s.pendingTypeOnly, s); }, 1500);
   }
 });
 
@@ -601,6 +601,18 @@ function toast(msg, error = false) {
 
 // ------------------------------------------------------------------ overlays
 const RETURNABLE = new Set(['home', 'changes', 'help']);
+// Claude Code installed while Deckhand is open: notice it without a restart.
+async function recheckClaude() {
+  if (config.claudeFound || !deck.checkClaude) return;
+  if (await deck.checkClaude()) {
+    config.claudeFound = true;
+    renderChips();
+    if (S.overlay === 'home') renderHome(false);
+    toast('Claude Code found · pick a project to start');
+  }
+}
+setInterval(recheckClaude, 15000);
+
 function openOverlay(name) {
   if (S.overlay && S.overlay !== name) {
     $(S.overlay).hidden = true;
@@ -633,7 +645,7 @@ function closeOverlay(toSession = false) {
 // ------------------------------------------------------------------ home
 let projects = [];
 let threads = [];
-const SECTION = { session: 'Open now', thread: 'Recent conversations', web: 'Recent conversations', project: 'Projects', new: 'Start', shell: 'Start', tutorial: 'More', config: 'More', fullscreen: 'More', restart: 'More', quit: 'More' };
+const SECTION = { session: 'Open now', thread: 'Recent conversations', web: 'Recent conversations', project: 'Projects', new: 'Start', install: 'Start', shell: 'Start', tutorial: 'More', config: 'More', fullscreen: 'More', restart: 'More', quit: 'More' };
 const base = (p) => String(p || '').split('/').filter(Boolean).pop() || p;
 
 // Continues a saved conversation, or switches to it if it is already open.
@@ -658,6 +670,7 @@ function homeItems() {
   for (const p of folders) if (!seen.has(p.path)) { seen.add(p.path); items.push({ kind: 'project', name: p.name, cwd: p.path, git: p.git, mtime: p.mtime }); }
   items.push(
     { kind: 'new', name: '+ new project', end: `say its name ${glyph('R2')}`, about: 'Hold R2 and say a name, like “space game”. Deckhand creates the folder in your projects folder and starts Claude Code in it.' },
+    ...(config.claudeFound ? [] : [{ kind: 'install', name: '⤓ install Claude Code', about: 'Opens a shell with Claude Code’s official installer typed in (<code>curl -fsSL https://claude.ai/install.sh | bash</code>). Press <b>A</b> there to run it. When it finishes, type <code>claude</code> and press <b>A</b> to sign in; Deckhand picks it up by itself.' }]),
     { kind: 'shell', name: '› shell', about: 'A plain shell in your home folder: install or sign in to Claude Code, use git, anything else.' },
     { kind: 'theme', name: '◐ theme', end: S.theme, about: 'Zed’s built-in themes. <b>A</b> or <b>→</b>: next theme · <b>X</b> or <b>←</b>: previous. It changes as you press, and Deckhand remembers it.' },
     { kind: 'textsize', name: 'Aa text size', end: `${Math.round(S.zoom * 100)}%`, about: 'Size of everything: Home, the tour, cards and the terminal. <b>A</b> or <b>→</b>: bigger · <b>X</b> or <b>←</b>: smaller. It changes as you press. In a session, hold <b>⧉</b> and press up or down to change only the terminal text.' },
@@ -771,7 +784,7 @@ function renderThreadDetail(t) {
 
 function setupNote() {
   return `<div class="setup"><b>Claude Code isn’t installed where Deckhand can find it.</b><br>
-    Open <b>› shell</b> and run <code>curl -fsSL https://claude.ai/install.sh | bash</code>, then <code>claude</code> once to sign in.
+    Pick <b>⤓ install Claude Code</b> on Home and press <b>A</b> in the shell it opens, then run <code>claude</code> once to sign in.
     Installed elsewhere? Set <code>claudeCommand</code> in the settings file.</div>`;
 }
 
@@ -819,6 +832,7 @@ async function activateHome(alt = false) {
   if (it.kind === 'usage') { toggleUsage(); renderHome(false); return; }
   if (it.kind === 'textsize') { stepZoom(alt ? -1 : 1); renderHome(false); return; }
   if (it.kind === 'shell') { closeOverlay(true); await openSession({ cwd: '~', kind: 'shell' }); return; }
+  if (it.kind === 'install') { closeOverlay(true); if (await openSession({ cwd: '~', kind: 'shell', prompt: 'curl -fsSL https://claude.ai/install.sh | bash', typeOnly: true })) toast('Press A to run Claude Code’s installer'); return; }
   if (it.kind === 'web') { openWebLink(); return; }
   if (it.kind === 'config') { deck.openConfig(); toast('Opened the settings file. Restart Deckhand after editing.'); return; }
   if (it.kind === 'fullscreen') { deck.toggleFullscreen(); return; }
