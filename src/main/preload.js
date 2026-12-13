@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('deck', {
   setZoom: (f) => webFrame.setZoomFactor(Math.max(0.7, Math.min(1.6, Number(f) || 1))),
   onSessionStatus: (fn) => ipcRenderer.on('session:status', (_e, id, data) => fn(id, data)),
   readClipboard: () => ipcRenderer.invoke('clipboard:read'),
+  writeClipboard: (text) => ipcRenderer.send('clipboard:write', String(text)),
   openUrl: (url) => ipcRenderer.send('app:open-url', String(url)),
   diag: (line) => ipcRenderer.send('diag:log', String(line).slice(0, 2000)),
   selftestDone: (report) => ipcRenderer.send('selftest:done', report),

@@ -23,6 +23,8 @@ const S = {
   rpadLock: false,
   circ: { prev: null, t: 0, acc: 0, homeAcc: 0, tutAcc: 0, hideAt: 0 },
   selectCombo: false,
+  mouse: false,          // mouse mode (⧉ + right trackpad click)
+  mouseAt: 0,
   fontSize: +(localStorage.getItem('deckhand.fontSize') || 0) || config.fontSize || 15,
   theme: localStorage.getItem('deckhand.theme') || config.theme || 'One Dark',
   zoom: +(localStorage.getItem('deckhand.zoom') || 0) || 1,
@@ -475,7 +477,8 @@ function renderChips() {
   show('chip-claude', config.claudeFound ? '' : 'Claude Code not found', 'bad');
   const vs = S.voiceState;
   show('chip-voice', vs === 'error' ? 'voice not working' : vs.startsWith('loading') ? `getting voice ready ${vs.slice(8)}%` : '', vs === 'error' ? 'warn' : '');
-  show('chip-pad', pad.source === 'none' ? 'no controller input' : pad.source === 'gamepad' ? 'trackpads and back grips off' : '');
+  if (S.mouse) show('chip-pad', 'mouse mode · B exits', '');
+  else show('chip-pad', pad.source === 'none' ? 'no controller input' : pad.source === 'gamepad' ? 'trackpads and back grips off' : '');
 }
 
 function tickClock() {
@@ -1138,6 +1141,7 @@ const CALLOUTS = [
 const GRIPS = [
   ['L1 · R1', 'switch session'], ['L2', 'hold: prompt ring'], ['R2', 'hold to talk'], ['L4', 'stop Claude (esc)'],
   ['L5', 'changes (git diff)'], ['R4', 'hold to talk'], ['R5', 'paste'], ['⧉ + ↑↓', 'text size'], ['⧉ + B', 'close tab'],
+  ['⧉ + RP click', 'mouse mode'],
 ];
 function renderHelp() {
   $('help-sub').textContent = pad.source === 'direct' ? 'Reading the Deck’s controller directly, so any Steam controller layout works.' : pad.source === 'gamepad' ? 'Using Steam’s virtual gamepad: the trackpads and back grips need direct input (see settings).' : 'No controller input yet.';
@@ -1448,6 +1452,11 @@ window.addEventListener('pointerdown', noteActivity, true);
 function onDown(b) {
   noteActivity();
   if (b === 'SELECT') { S.selectCombo = false; return; }
+  if (b === 'RPAD' && pad.isHeld('SELECT')) { S.selectCombo = true; setMouseMode(!S.mouse); return; }
+  if (S.mouse) {
+    if (b === 'B' || b === 'L4') { setMouseMode(false); return; }
+    if (MOUSE_BUTTONS.has(b)) return; // Steam turns these into the pointer and its clicks
+  }
   if (b === 'GUIDE' || b === 'QAM') return; // Steam's own buttons
   if (S.overlay) overlayDown(b);
   else terminalDown(b);
@@ -1458,6 +1467,7 @@ function onRepeat(b) {
   else if (!S.overlay && active() && !pad.isHeld('SELECT') && !(active().status === 'asking' && active().ask)) deck.write(active().id, arrowSeq(active(), b));
 }
 function onUp(b) {
+  if (S.mouse && MOUSE_BUTTONS.has(b)) return;
   if (b === 'SELECT' && S.overlay === 'tutorial') { if (!S.selectCombo) tutPress('SELECT'); return; }
   if (b === 'SELECT') {
     if (!S.selectCombo) { if (S.overlay === 'help') closeOverlay(); else openOverlay('help'); sfx('open'); }
@@ -1488,6 +1498,61 @@ pad.onConnectChange = (connected, source) => {
   deck.diag?.(`input source=${source}`);
 };
 pad.attachDirect(deck);
+
+// ------------------------------------------------------------------ mouse mode
+// Deckhand normally owns the trackpads and drops Steam's mouse copies of them. Mouse mode
+// (⧉ + right trackpad click) hands them back: Steam's desktop layout moves the pointer with the
+// right trackpad and clicks with a pad click or R2 (L2: right click). Dragging over the terminal
+// selects text even while Claude Code has mouse reporting on, and a selection is copied, so R5
+// pastes it. B, L4 or the same chord leave it; so does a minute without using the mouse.
+const MOUSE_BUTTONS = new Set(['R2', 'L2', 'RPAD', 'LPAD']);
+const MOUSE_IDLE_MS = 60000;
+
+function setMouseMode(on, why = '') {
+  on = !!on;
+  if (S.mouse === on) return;
+  S.mouse = on;
+  S.mouseAt = Date.now();
+  pad.mouseMode = on;
+  S.rpadLock = true; // the thumb is still on the pad: don't open the prompt ring under it
+  if (on && S.overlay === 'wheel') cancelWheel();
+  document.body.classList.toggle('mouse-mode', on);
+  renderChips();
+  sfx(on ? 'open' : 'back');
+  toast(on ? 'Mouse mode: right trackpad moves, click or R2 clicks, drag selects · B exits'
+    : why === 'idle' ? 'Mouse mode off (unused for a minute)' : 'Mouse mode off');
+  deck.diag?.(`mouse mode ${on ? 'on' : 'off'}${why ? ` (${why})` : ''}`);
+}
+
+for (const t of ['pointermove', 'pointerdown', 'wheel']) {
+  window.addEventListener(t, () => { if (S.mouse) S.mouseAt = Date.now(); }, { capture: true, passive: true });
+}
+setInterval(() => { if (S.mouse && Date.now() - S.mouseAt > MOUSE_IDLE_MS) setMouseMode(false, 'idle'); }, 5000);
+
+// Claude Code turns on mouse reporting, so a plain drag would go to it instead of selecting.
+// xterm selects anyway when Shift is held: replay the press with Shift set. (Only then: without
+// mouse reporting a Shift press extends the old selection instead of starting a new one.)
+window.addEventListener('mousedown', (e) => {
+  if (!S.mouse || !e.isTrusted || e.shiftKey || e.button !== 0 || !e.target.closest?.('.xterm')) return;
+  const mode = active()?.term.modes?.mouseTrackingMode;
+  if (!mode || mode === 'none') return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const init = {};
+  for (const k of ['clientX', 'clientY', 'screenX', 'screenY', 'button', 'buttons', 'detail', 'ctrlKey', 'altKey', 'metaKey', 'view']) init[k] = e[k];
+  e.target.dispatchEvent(new MouseEvent('mousedown', { ...init, shiftKey: true, bubbles: true, cancelable: true, composed: true }));
+}, true);
+
+window.addEventListener('mouseup', () => {
+  if (!S.mouse) return;
+  setTimeout(() => {
+    const text = active()?.term.getSelection();
+    if (!text?.trim() || text === S.mouseCopied) return;
+    S.mouseCopied = text;
+    deck.writeClipboard?.(text);
+    toast(`Copied ${text.length > 40 ? `${text.trim().slice(0, 37)}…` : text.trim()} · R5 pastes`);
+  }, 0);
+}, true);
 
 // ------------------------------------------------------------------ analog loop: sticks + trackpads
 const TAU = Math.PI * 2;
@@ -1544,7 +1609,7 @@ function analog(now) {
   }
 
   // Left trackpad: circular scrolling. Clockwise = down, faster turns scroll further.
-  const lp = pad.lpad;
+  const lp = S.mouse ? null : pad.lpad;
   const spin = $('spin');
   if (lp && Math.hypot(lp.x, lp.y) > 0.28) {
     const a = Math.atan2(lp.y, lp.x);
@@ -1594,11 +1659,11 @@ function analog(now) {
 
   // Right trackpad: the prompt ring appears under the thumb (after a short rest, so a
   // brushing thumb doesn't open it), follows it, and closes when the thumb lifts.
-  const rp = pad.rpad;
+  const rp = S.mouse ? null : pad.rpad;
   if (rp) {
     if (!S.rpadSince) S.rpadSince = now;
     const tutRing = S.overlay === 'tutorial' && STEPS[S.tut.i].expect.includes('RING') && !S.tut.busy;
-    if (S.overlay !== 'wheel' && !S.rpadLock && (!S.overlay || tutRing) && now - S.rpadSince > 140) openRing('pad');
+    if (S.overlay !== 'wheel' && !S.rpadLock && !pad.isHeld('SELECT') && (!S.overlay || tutRing) && now - S.rpadSince > 140) openRing('pad');
     if (S.overlay === 'wheel' && S.ringMode === 'pad') {
       moveFinger(rp.x, rp.y);
       if (Math.hypot(rp.x, rp.y) > 0.35) {

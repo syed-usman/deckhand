@@ -64,6 +64,7 @@ The Deck's on-screen keyboard is no way to pair-program. Deckhand puts every Cla
 | <kbd>L3</kbd> / <kbd>R3</kbd> | Tab (autocomplete) / jump to latest output |
 | <kbd>☰</kbd> | Home: open sessions, recent conversations, projects |
 | <kbd>⧉</kbd> | Controls map. Hold + ↑/↓ changes text size; hold + <kbd>B</kbd> closes the tab (press twice if it is still running) |
+| <kbd>⧉</kbd> + right trackpad click | Mouse mode: the trackpads go back to Steam's mouse, so you can point, click (pad click or <kbd>R2</kbd>, <kbd>L2</kbd> right-clicks) and drag to select text, which is copied for <kbd>R5</kbd>. <kbd>B</kbd>, <kbd>L4</kbd> or the same chord leaves it; it also turns off after a minute unused |
 
 When Claude asks for permission: D-pad chooses, <kbd>A</kbd> confirms, <kbd>Y</kbd> allows for the session, <kbd>B</kbd> declines.
 

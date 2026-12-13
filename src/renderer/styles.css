@@ -13,7 +13,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--editor); color: var(--text); font: 15px var(--mono); -webkit-font-smoothing: antialiased; user-select: none; }
-body.direct-input, body.direct-input * { cursor: none !important; }
+body.direct-input:not(.mouse-mode), body.direct-input:not(.mouse-mode) * { cursor: none !important; }
 code { font: 600 .95em var(--mono); color: var(--yellow); }
 [hidden] { display: none !important; }
 
