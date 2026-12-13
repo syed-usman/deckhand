@@ -10,6 +10,7 @@ const { pathToFileURL } = require('node:url');
 const { loadConfig, configPath } = require('./config');
 const gitInfo = require('./git');
 const threads = require('./threads');
+const host = require('./host');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 // Python needs a real file, so the bridge is unpacked from the app archive.
@@ -73,6 +74,13 @@ function browserCommand() {
 // Opens a web link in the user's browser.
 function openUrl(url) {
   if (!/^https?:\/\//i.test(String(url))) return;
+  if (host.IN_FLATPAK) {
+    // Sandboxed: the desktop portal opens the default browser; a chosen browser runs on the host.
+    if (!config.browser?.length) { shell.openExternal(url); return; }
+    const argv = host.hostArgv([...config.browser.map(String), url]);
+    try { spawn(argv[0], argv.slice(1), { detached: true, stdio: 'ignore' }).on('error', () => shell.openExternal(url)).unref(); } catch { shell.openExternal(url); }
+    return;
+  }
   const [cmd, ...args] = browserCommand();
   try {
     const child = spawn(cmd, [...args, url], { env: cleanEnv({ ...process.env }), detached: true, stdio: 'ignore' });
@@ -102,7 +110,7 @@ function which(cmd, envPath) {
 function resolveClaude() {
   const env = childEnv();
   const [cmd, ...rest] = config.claudeCommand;
-  const found = which(cmd, env.PATH);
+  const found = host.IN_FLATPAK ? (cmd.includes('/') ? expand(cmd) : host.whichHost(cmd, extraPath())) : which(cmd, env.PATH);
   return found ? { argv: [found, ...rest, ...config.claudeArgs], env } : null;
 }
 
@@ -148,9 +156,10 @@ function createProject(spoken) {
 }
 
 // ---------------------------------------------------------------- sessions
-function createSession({ cwd, cols, rows, kind, resume, teleport }) {
+function createSession({ cwd, cols, rows, kind, resume, web }) {
   // kind "shell": a plain login shell (install/sign in to Claude Code, git, anything else).
-  const resolved = kind === 'shell' ? { argv: [process.env.SHELL || '/bin/bash', '-l'], env: childEnv() } : resolveClaude();
+  const shellArgv = host.IN_FLATPAK ? ['sh', '-c', 'exec "${SHELL:-/bin/bash}" -l'] : [process.env.SHELL || '/bin/bash', '-l'];
+  const resolved = kind === 'shell' ? { argv: shellArgv, env: childEnv() } : resolveClaude();
   if (!resolved) return { error: 'claude-not-found', command: config.claudeCommand.join(' ') };
   // resume: continue a saved conversation (its id and transcript file from threads:list).
   if (resume && kind !== 'shell') {
@@ -160,20 +169,31 @@ function createSession({ cwd, cols, rows, kind, resume, teleport }) {
     cwd = r.cwd;
     resolved.argv = [...resolved.argv, ...r.args];
   }
-  // teleport: Claude Code's own picker of your cloud sessions (claude.ai/code), pulled down here.
-  if (teleport && kind !== 'shell' && !resume) resolved.argv = [...resolved.argv, '--teleport'];
+  // web: a Claude Code on the web session (its claude.ai/code link or id), opened here with --cloud.
+  if (web && kind !== 'shell' && !resume) {
+    const ref = String(web).trim();
+    if (!/^(https:\/\/claude\.ai\/code\/[\w./?=&%-]+|[\w-]{8,100})$/.test(ref)) return { error: 'web', message: 'That isn’t a claude.ai/code session link' };
+    resolved.argv = [...resolved.argv, '--cloud', ref];
+  }
   const dir = expand(cwd || '~');
   const id = nextId++;
   // Usage panel: Claude Code hands its status line command the session's context and plan
   // limits; ours passes that JSON to Deckhand through a file.
   let statusFile = null;
   if (kind !== 'shell' && config.usagePanel !== false) {
-    statusFile = path.join(os.tmpdir(), `deckhand-${process.pid}-status-${id}.json`);
-    const quoted = `'${STATUS_HELPER.replace(/'/g, `'\\''`)}'`;
+    statusFile = path.join(host.sharedDir(), `deckhand-${process.pid}-status-${id}.json`);
+    const quoted = `'${host.hostPath(STATUS_HELPER).replace(/'/g, `'\\''`)}'`;
     resolved.argv = [...resolved.argv, '--settings', JSON.stringify({ statusLine: { type: 'command', command: `python3 ${quoted}`, padding: 0 } })];
     resolved.env = { ...resolved.env, DECKHAND_STATUS_FILE: statusFile };
   }
-  const child = spawn('python3', [BRIDGE, String(cols | 0 || 120), String(rows | 0 || 36), ...resolved.argv], {
+  // As a Flatpak, the program runs on the host; the PTY stays here and is handed over with it.
+  let argv = resolved.argv;
+  if (host.IN_FLATPAK) {
+    const e = resolved.env;
+    const pick = { TERM: e.TERM, COLORTERM: e.COLORTERM, DECKHAND: '1', DECKHAND_STATUS_FILE: e.DECKHAND_STATUS_FILE, BROWSER: e.BROWSER };
+    argv = host.hostArgv(['sh', '-c', 'export PATH="$0:$PATH"; exec "$@"', extraPath().join(':'), ...argv], { cwd: dir, env: pick });
+  }
+  const child = spawn('python3', [BRIDGE, String(cols | 0 || 120), String(rows | 0 || 36), ...argv], {
     cwd: dir,
     env: resolved.env,
     stdio: ['pipe', 'pipe', 'pipe', 'pipe'],

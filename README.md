@@ -23,7 +23,7 @@ The Deck's on-screen keyboard is no way to pair-program. Deckhand puts every Cla
 - **Permission prompts as choice cards.** When Claude asks to edit or run something, its own options appear as a card: <kbd>A</kbd> yes, <kbd>Y</kbd> always, <kbd>B</kbd> no, or hold <kbd>R2</kbd> to say what to do instead. The controller rumbles, even for a background session.
 - **Review changes with the controller.** <kbd>L5</kbd> opens every uncommitted file as a diff; the trackpad scrolls, <kbd>L1</kbd>/<kbd>R1</kbd> switch files, hold <kbd>R2</kbd> to ask Claude about the file you're looking at.
 - **Pick up where you left off.** Home lists your recent Claude Code conversations, including ones from the terminal or the Claude desktop app, with their folder, branch and what you last said. Press A to continue one, or hold R2 to continue it with something new. Below them are your projects, for a new conversation in any of them.
-- **Cloud sessions.** Home → ☁ cloud sessions opens Claude Code's own list of your cloud sessions (claude.ai/code) so you can pull one down and continue it.
+- **Claude Code on the web.** Home → ↗ Claude Code on the web: paste a session's claude.ai/code link (R5) to open it on the Deck.
 - **Usage panel.** Beside the terminal: how full the conversation's context is, and your plan's 5-hour and weekly limits with when they reset (read from Claude Code's status line data). Toggle it on Home under More.
 - **Looks right in Game Mode.** `python3 scripts/steam-art.py` gives Deckhand's Steam library entry its artwork (capsules, hero, logo, icon); the install script runs it too.
 - **Looks right in Game Mode.** `python3 scripts/steam-art.py` gives Deckhand's Steam library entry its artwork (capsules, hero, logo, icon); the install script runs it too.

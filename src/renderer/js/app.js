@@ -108,7 +108,7 @@ function arrowSeq(s, dir) {
   return (app ? '\x1bO' : '\x1b[') + ARROWS[dir];
 }
 
-async function openSession({ cwd, kind = 'claude', prompt, thread, teleport } = {}) {
+async function openSession({ cwd, kind = 'claude', prompt, thread, web } = {}) {
   const pane = document.createElement('div');
   pane.className = 'term-pane';
   const host = document.createElement('div');
@@ -146,17 +146,17 @@ async function openSession({ cwd, kind = 'claude', prompt, thread, teleport } = 
   await document.fonts.ready;
   fit.fit();
 
-  const res = await deck.createSession({ cwd, kind, cols: term.cols, rows: term.rows, resume: thread ? { id: thread.id, file: thread.file } : undefined, teleport: !!teleport });
+  const res = await deck.createSession({ cwd, kind, cols: term.cols, rows: term.rows, resume: thread ? { id: thread.id, file: thread.file } : undefined, web });
   if (!res || res.error) {
     term.dispose();
     pane.remove();
     if (!S.sessions.length) document.body.classList.add('no-tabs');
     toast(res?.error === 'claude-not-found' ? `Claude Code not found (${res.command}). Open a shell from Home to install it.`
-      : res?.error === 'resume' ? `Could not continue that conversation: ${res.message}` : 'Could not start the session', true);
+      : res?.error === 'resume' ? `Could not continue that conversation: ${res.message}` : res?.error === 'web' ? res.message : 'Could not start the session', true);
     return null;
   }
   const short = (t) => (t.length > 28 ? `${t.slice(0, 27)}…` : t);
-  const s = { id: res.id, name: kind === 'shell' ? `shell · ${res.name}` : thread ? short(thread.title) : teleport ? 'cloud session' : res.name, threadId: thread?.id, title: thread?.title, cwd: res.cwd, kind, term, fit, pane, status: 'idle', scanTimer: 0, scroll: 0, lastPrompt: '', pending: prompt || '', pendingTimer: 0, ask: null };
+  const s = { id: res.id, name: kind === 'shell' ? `shell · ${res.name}` : thread ? short(thread.title) : web ? 'on the web' : res.name, threadId: thread?.id, title: thread?.title, cwd: res.cwd, kind, term, fit, pane, status: 'idle', scanTimer: 0, scroll: 0, lastPrompt: '', pending: prompt || '', pendingTimer: 0, ask: null };
   term.onData((d) => deck.write(s.id, d));
   term.onResize(({ cols, rows }) => deck.resize(s.id, cols, rows));
   term.onBell(() => { if (active() !== s) toast(`${s.name} wants your attention`); pad.rumble(0.5, 0.7, 160); sfx('ask'); });
@@ -567,7 +567,7 @@ function closeOverlay(toSession = false) {
 // ------------------------------------------------------------------ home
 let projects = [];
 let threads = [];
-const SECTION = { session: 'Open now', thread: 'Recent conversations', cloud: 'Recent conversations', project: 'Projects', new: 'Start', shell: 'Start', tutorial: 'More', config: 'More', fullscreen: 'More', quit: 'More' };
+const SECTION = { session: 'Open now', thread: 'Recent conversations', web: 'Recent conversations', project: 'Projects', new: 'Start', shell: 'Start', tutorial: 'More', config: 'More', fullscreen: 'More', quit: 'More' };
 const base = (p) => String(p || '').split('/').filter(Boolean).pop() || p;
 
 // Continues a saved conversation, or switches to it if it is already open.
@@ -583,7 +583,7 @@ function homeItems() {
   const liveThreads = new Set(S.sessions.map((s) => s.threadId).filter(Boolean));
   const items = S.sessions.map((s, i) => ({ kind: 'session', i, name: s.name, cwd: s.cwd, status: s.status, session: s }));
   for (const t of threads) if (!liveThreads.has(t.id)) items.push({ kind: 'thread', name: t.title, cwd: t.cwdExists ? t.cwd : '', thread: t, mtime: t.mtime });
-  items.push({ kind: 'cloud', name: '☁ cloud sessions…', about: 'Your Claude Code sessions from the cloud (claude.ai/code, or started from the Claude app on another device). Claude Code lists them; pick one with the D-pad and A to pull it down here and continue it. Ordinary claude.ai chats are not Claude Code sessions, so they don’t appear.' });
+  items.push({ kind: 'web', name: '↗ Claude Code on the web…', about: 'A session that runs on claude.ai/code (Claude Code on the web, also started from the Claude app on your phone or computer). Copy its link there, then press <b>A</b> here and <b>R5</b> to paste it: Deckhand opens it so you can follow and talk to it from the Deck. Ordinary claude.ai chats aren’t Claude Code sessions, so they can’t be opened here.' });
   // Projects: git repositories in the project folders, plus folders recent conversations ran in.
   const seen = new Set(live);
   const folders = [...projects.map((p) => ({ name: p.name, path: p.path, git: p.git, mtime: p.mtime }))];
@@ -752,7 +752,7 @@ async function activateHome(alt = false) {
   if (it.kind === 'usage') { toggleUsage(); renderHome(false); return; }
   if (it.kind === 'textsize') { stepZoom(alt ? -1 : 1); renderHome(false); return; }
   if (it.kind === 'shell') { closeOverlay(true); await openSession({ cwd: '~', kind: 'shell' }); return; }
-  if (it.kind === 'cloud') { closeOverlay(true); await openSession({ cwd: '~', teleport: true }); return; }
+  if (it.kind === 'web') { openWebLink(); return; }
   if (it.kind === 'config') { deck.openConfig(); toast('Opened the settings file. Restart Deckhand after editing.'); return; }
   if (it.kind === 'fullscreen') { deck.toggleFullscreen(); return; }
   if (it.kind === 'quit') deck.quit();
@@ -955,6 +955,17 @@ function renderComposerKeys() {
 }
 
 // key: the button being held (R2 or R4), so its release ends the recording.
+// Claude Code on the web: paste (R5) or say the session's claude.ai/code link, A opens it.
+function openWebLink() {
+  S.comp.purpose = 'web';
+  S.comp.target = null;
+  $('composer-text').value = '';
+  openOverlay('composer');
+  renderComposerKeys();
+  $('composer-title').textContent = 'Paste the session’s link';
+  $('composer-sub').textContent = 'copy it on claude.ai/code, then press R5 · A opens it';
+}
+
 async function startTalk(key = 'R2') {
   if (!voice) { toast('Voice is turned off in settings', true); return; }
   if (S.comp.listening) return;
@@ -1020,6 +1031,7 @@ function composerDown(b) {
     box.value = '';
     const { purpose, target } = S.comp;
     if (purpose === 'project') { closeOverlay(true); createProject(text); return; }
+    if (purpose === 'web') { closeOverlay(true); openSession({ cwd: '~', web: text.split(/\s+/)[0] }); return; }
     if (purpose === 'about') { goSession(target.cwd, `About ${target.file}: ${text}`); sfx('select'); return; }
     if (purpose === 'to') { if (target.thread) continueThread(target.thread, text); else goSession(target.cwd, text); sfx('select'); return; }
     closeOverlay();

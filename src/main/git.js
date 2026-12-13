@@ -2,7 +2,7 @@
 // Everything runs `git` with an argument array (no shell), inside the project folder.
 'use strict';
 
-const { execFile } = require('node:child_process');
+const { execHost } = require('./host');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -10,7 +10,7 @@ const MAX_DIFF = 400 * 1024;
 
 function git(cwd, args, max = 4 * 1024 * 1024) {
   return new Promise((resolve) => {
-    execFile('git', ['-c', 'core.quotepath=off', '--no-optional-locks', ...args], { cwd, maxBuffer: max, timeout: 8000 }, (err, stdout) => {
+    execHost('git', ['-c', 'core.quotepath=off', '--no-optional-locks', ...args], { cwd, maxBuffer: max, timeout: 8000 }, (err, stdout) => {
       resolve(err && !stdout ? null : String(stdout));
     });
   });
