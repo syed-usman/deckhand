@@ -2,7 +2,7 @@
 'use strict';
 
 const { app, BrowserWindow, ipcMain, protocol, net, session, shell, clipboard, powerSaveBlocker } = require('electron');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -205,7 +205,18 @@ function restart(tabs) {
   }
   try { fs.writeFileSync(RESTORE_FILE(), JSON.stringify({ at: Date.now(), tabs: list })); } catch (err) { return { error: err.message }; }
   const args = process.argv.slice(1).filter((a) => a !== '--selftest');
-  if (host.IN_FLATPAK) spawn('flatpak-spawn', ['--host', 'flatpak', 'run', process.env.FLATPAK_ID], { detached: true, stdio: 'ignore' }).unref();
+  const steamGame = process.env.SteamGameId;
+  if (steamGame && /^\d+$/.test(steamGame)) {
+    // Launched by Steam (Game Mode): Steam ends everything in the game's group when Deckhand quits,
+    // and a copy started from here would run outside Steam. So a small waiter runs as its own
+    // systemd user unit, outside the game, and asks Steam to start Deckhand again once this one
+    // has gone and Steam has noticed.
+    const wait = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done; sleep 3; exec steam steam://rungameid/${steamGame}`;
+    const argv = ['systemd-run', '--user', '--collect', '--quiet', `--unit=deckhand-relaunch-${process.pid}`, 'sh', '-c', wait];
+    const r = spawnSync(host.IN_FLATPAK ? 'flatpak-spawn' : argv[0], host.IN_FLATPAK ? ['--host', ...argv] : argv.slice(1), { timeout: 8000, stdio: 'ignore' });
+    diag(`restart through Steam (game ${steamGame}): ${r.status === 0 ? 'waiting to relaunch' : `systemd-run failed ${r.status ?? r.error?.message}`}`);
+    if (r.status !== 0) return { error: 'Could not ask Steam to start Deckhand again. Quit and start it from Steam.' };
+  } else if (host.IN_FLATPAK) spawn('flatpak-spawn', ['--host', 'flatpak', 'run', process.env.FLATPAK_ID], { detached: true, stdio: 'ignore' }).unref();
   else if (APP_FILE) app.relaunch({ execPath: APP_FILE, args });
   else app.relaunch();
   quitReason = 'restart';

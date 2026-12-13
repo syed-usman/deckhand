@@ -594,7 +594,8 @@ function renderChips() {
   show('chip-claude', config.claudeFound ? '' : 'Claude Code not found', 'bad');
   const vs = S.voiceState;
   show('chip-voice', vs === 'error' ? 'voice not working' : vs.startsWith('loading') ? `getting voice ready ${vs.slice(8)}%` : '', vs === 'error' ? 'warn' : '');
-  if (S.mouse) show('chip-pad', 'mouse mode · B exits', '');
+  if (!window.deck) show('chip-pad', ''); // the browser preview has no controller
+  else if (S.mouse) show('chip-pad', 'mouse mode · B exits', '');
   else show('chip-pad', pad.source === 'none' ? 'no controller input' : pad.source === 'gamepad' ? 'trackpads and back grips off' : '');
 }
 

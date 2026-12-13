@@ -72,6 +72,11 @@
     <category>Development</category>
   </categories>
   <releases>
+    <release version="0.1.2" date="2026-12-13">
+      <description>
+        <p>A new side panel: Claude's to-do list, other tabs waiting for you, what is left of the context and plan limits as rings, and git with CI and pull request badges. No title bar. In Game Mode, Steam's on-screen keyboard no longer pops up on its own, and restart goes through Steam.</p>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-13">
       <description>
         <p>Close tabs from the tab bar, Home or the controller. Restart and reopen your tabs after an update. The screen stays on while you use Deckhand.</p>

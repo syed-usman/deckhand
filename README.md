@@ -30,7 +30,7 @@ The Deck's on-screen keyboard is no way to pair-program. Deckhand puts every Cla
 - **Side panel.** Beside the terminal, everything about the open tab: the project, whether Claude is working or needs you, Claude's to-do list as it works through it, other tabs waiting for you (with what Claude is asking), what's left of the context and your 5-hour and weekly limits as three rings, and git: GitHub-style badges for CI, the pull request and commits to push, plus the uncommitted files. The battery and clock sit at its foot (there's no title bar, so the terminal gets the space). CI and pull requests come from the GitHub CLI if it's installed, otherwise from GitHub's public API for public repositories. Toggle the panel on Home under More.
 - **Looks right in Game Mode.** `python3 scripts/steam-art.py` gives Deckhand's Steam library entry its artwork (capsules, hero, logo, icon); the install script runs it too.
 - **Screen stays on while you work.** Trackpad and button input read straight from the controller doesn't count as activity for the desktop, so Deckhand keeps the screen on (and the Deck awake) while you use it or Claude is working, and hands back to the system's own timers after 15 minutes with neither (`keepScreenOnMinutes`).
-- **Restart and reopen.** Home → ⟳ restart quits and starts Deckhand again and reopens your tabs: Claude conversations continue where they were, shells reopen in their folder. When a new AppImage is put in place of the running one, Deckhand says so and the restart picks it up.
+- **Restart and reopen.** Home → ⟳ restart quits and starts Deckhand again and reopens your tabs: Claude conversations continue where they were, shells reopen in their folder. When a new AppImage is put in place of the running one, Deckhand says so and the restart picks it up. In Game Mode it asks Steam to start Deckhand again, so it stays a Steam game.
 - **Zed's themes.** One Dark, One Light, Ayu Dark / Mirage / Light and Gruvbox Dark / Light, plus a text size for the whole app (80–140%), both on Home under More, applied as you press and remembered.
 - **Works with any Steam controller layout.** Deckhand reads the Deck's own controller directly (Linux hidraw), so the trackpads and all four back grips work whatever layout Steam uses (see [Troubleshooting](#troubleshooting) for the mouse pointer).
 - **Hands-on tour.** On first launch, a tour lights up each control on Valve's Steam Deck art and waits for you to press it. Replay it from Home or the controls screen.
@@ -161,7 +161,7 @@ Planned, roughly in order. Ideas and votes welcome in [issues](https://github.co
 - A demo video
 - Deckhand on Flathub
 - Stop the right trackpad moving the mouse pointer without a Steam layout change
-- Fuller Game Mode support, including restart and reopen
+- Fuller Game Mode support
 
 ## How this was built
 
