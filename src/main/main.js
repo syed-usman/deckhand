@@ -16,6 +16,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const unpacked = (f) => path.join(__dirname, f).replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 const BRIDGE = unpacked('pty_bridge.py');
 const PAD_HELPER = unpacked('deckpad.py');
+const STATUS_HELPER = unpacked('statusline.py');
 const SELFTEST = process.argv.includes('--selftest');
 
 // Chromium flags: native Wayland when available, smooth rendering on the Deck's GPU.
@@ -163,6 +164,15 @@ function createSession({ cwd, cols, rows, kind, resume, teleport }) {
   if (teleport && kind !== 'shell' && !resume) resolved.argv = [...resolved.argv, '--teleport'];
   const dir = expand(cwd || '~');
   const id = nextId++;
+  // Usage panel: Claude Code hands its status line command the session's context and plan
+  // limits; ours passes that JSON to Deckhand through a file.
+  let statusFile = null;
+  if (kind !== 'shell' && config.usagePanel !== false) {
+    statusFile = path.join(os.tmpdir(), `deckhand-${process.pid}-status-${id}.json`);
+    const quoted = `'${STATUS_HELPER.replace(/'/g, `'\\''`)}'`;
+    resolved.argv = [...resolved.argv, '--settings', JSON.stringify({ statusLine: { type: 'command', command: `python3 ${quoted}`, padding: 0 } })];
+    resolved.env = { ...resolved.env, DECKHAND_STATUS_FILE: statusFile };
+  }
   const child = spawn('python3', [BRIDGE, String(cols | 0 || 120), String(rows | 0 || 36), ...resolved.argv], {
     cwd: dir,
     env: resolved.env,
@@ -170,7 +180,21 @@ function createSession({ cwd, cols, rows, kind, resume, teleport }) {
   });
   child.stdout.on('data', (buf) => send('session:data', id, new Uint8Array(buf)));
   child.stderr.on('data', (buf) => send('session:data', id, new Uint8Array(buf)));
-  child.on('exit', (code) => { sessions.delete(id); send('session:exit', id, code); });
+  let statusSeen = 0;
+  const statusTimer = statusFile && setInterval(() => {
+    try {
+      const st = fs.statSync(statusFile);
+      if (st.mtimeMs === statusSeen) return;
+      statusSeen = st.mtimeMs;
+      send('session:status', id, JSON.parse(fs.readFileSync(statusFile, 'utf8')));
+    } catch { /* not written yet */ }
+  }, 1000);
+  child.on('exit', (code) => {
+    sessions.delete(id);
+    if (statusTimer) clearInterval(statusTimer);
+    if (statusFile) fs.rm(statusFile, { force: true }, () => {});
+    send('session:exit', id, code);
+  });
   child.on('error', (err) => send('session:data', id, new TextEncoder().encode(`\r\nDeckhand: ${err.message}\r\n`)));
   sessions.set(id, { child, cwd: dir });
   return { id, cwd: dir, name: path.basename(dir) || dir };

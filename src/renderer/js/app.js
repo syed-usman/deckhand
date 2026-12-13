@@ -26,6 +26,8 @@ const S = {
   fontSize: +(localStorage.getItem('deckhand.fontSize') || 0) || config.fontSize || 15,
   theme: localStorage.getItem('deckhand.theme') || config.theme || 'One Dark',
   zoom: +(localStorage.getItem('deckhand.zoom') || 0) || 1,
+  usagePanel: (localStorage.getItem('deckhand.usagePanel') ?? String(config.usagePanel !== false)) === 'true',
+  limits: null, // rate_limits from the newest status update: they're per account, not per session
   comp: { listening: false, busy: false, fresh: false, purpose: 'prompt', target: null, key: 'R2' },
   tut: { i: 0, got: new Set(), busy: false, listening: false, voiceFailed: false },
   wheelPractice: false,
@@ -278,7 +280,68 @@ function activate(i) {
   renderHud();
   renderAsk();
   renderCrumb();
+  renderUsage();
   gitFor(s.cwd).then(() => renderCrumb());
+}
+
+// ------------------------------------------------------------------ usage panel
+deck.onSessionStatus?.((id, data) => {
+  const s = byId(id);
+  if (!s || !data) return;
+  s.info = data;
+  if (data.rate_limits && Object.keys(data.rate_limits).length) S.limits = { ...data.rate_limits, at: Date.now() };
+  if (s === active()) renderUsage();
+});
+
+function level(p) { return p >= 85 ? 'hi' : p >= 60 ? 'mid' : ''; }
+function untilText(epoch) {
+  const ms = epoch * 1000 - Date.now();
+  if (!(ms > 0)) return 'resetting now';
+  const m = Math.round(ms / 60000);
+  const at = new Date(epoch * 1000);
+  const clock = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const day = ms > 20 * 3600e3 ? `${at.toLocaleDateString([], { weekday: 'short' })} ` : '';
+  const left = m < 60 ? `${m}m` : m < 2880 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`;
+  return `resets in ${left} · ${day}${clock}`;
+}
+function meter(label, pct, sub, note = '') {
+  const p = Math.max(0, Math.min(100, Math.round(pct)));
+  return `<div class="w"><div class="lbl">${label}<b>${p}%</b></div><div class="bar"><i class="${level(p)}" style="width:${p}%"></i></div><div class="sub">${sub}</div>${note ? `<div class="note">${note}</div>` : ''}</div>`;
+}
+const kTok = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1000)}k`);
+
+function renderUsage() {
+  const el = $('usage');
+  const s = active();
+  const show = S.usagePanel && s && s.kind === 'claude';
+  document.body.classList.toggle('has-usage', !!show);
+  el.hidden = !show;
+  if (!show) return;
+  const d = s.info;
+  let html = '';
+  const cw = d?.context_window;
+  if (cw && typeof cw.used_percentage === 'number') {
+    const size = cw.context_window_size;
+    const used = cw.total_input_tokens;
+    html += meter('context', cw.used_percentage, size && used != null ? `${kTok(used)} of ${kTok(size)} tokens` : 'of this conversation',
+      cw.used_percentage >= 80 ? 'Nearly full: Claude will compact soon. A new conversation starts fresh.' : '');
+  } else html += `<div class="w"><div class="lbl">context</div><div class="note">Shows after Claude’s first reply.</div></div>`;
+  const L = S.limits;
+  if (L?.five_hour) html += meter('5-hour limit', L.five_hour.used_percentage, untilText(L.five_hour.resets_at));
+  if (L?.seven_day) html += meter('weekly limit', L.seven_day.used_percentage, untilText(L.seven_day.resets_at));
+  if (!L) html += `<div class="w"><div class="lbl">plan limits</div><div class="note">The 5-hour and weekly limits show after Claude’s first reply, for Pro and Max plans.</div></div>`;
+  if (d?.model) {
+    const mins = Math.round((d.cost?.total_duration_ms || 0) / 60000);
+    html += `<div class="w"><div class="lbl">session</div><div class="kv2"><span>model</span><span>${esc(d.model.display_name || d.model.id || '')}</span>${d.effort?.level || typeof d.effort === 'string' ? `<span>effort</span><span>${esc(d.effort.level || d.effort)}</span>` : ''}<span>time</span><span>${mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h ${mins % 60}m`}</span></div></div>`;
+  }
+  el.innerHTML = html;
+}
+setInterval(() => { if (!document.hidden) renderUsage(); }, 30000);
+function toggleUsage() {
+  S.usagePanel = !S.usagePanel;
+  try { localStorage.setItem('deckhand.usagePanel', String(S.usagePanel)); } catch { /* private mode */ }
+  renderUsage();
+  toast(`Usage panel ${S.usagePanel ? 'on' : 'off'}`);
 }
 
 function closeSession(s) {
@@ -536,6 +599,7 @@ function homeItems() {
     { kind: 'shell', name: '› shell', about: 'A plain shell in your home folder: install or sign in to Claude Code, use git, anything else.' },
     { kind: 'theme', name: '◐ theme', end: S.theme, about: 'Zed’s built-in themes. <b>A</b> or <b>→</b>: next theme · <b>X</b> or <b>←</b>: previous. It changes as you press, and Deckhand remembers it.' },
     { kind: 'textsize', name: 'Aa text size', end: `${Math.round(S.zoom * 100)}%`, about: 'Size of everything: Home, the tour, cards and the terminal. <b>A</b> or <b>→</b>: bigger · <b>X</b> or <b>←</b>: smaller. It changes as you press. In a session, hold <b>⧉</b> and press up or down to change only the terminal text.' },
+    { kind: 'usage', name: '▥ usage panel', end: S.usagePanel ? 'on' : 'off', about: 'A panel beside the terminal: how full the conversation’s context is, and your plan’s 5-hour and weekly limits with when they reset. <b>A</b>: turn on or off.' },
     { kind: 'tutorial', name: '? controls tour', about: 'The two-minute tour of every control.' },
     { kind: 'config', name: '⚙ settings file', about: `Opens ${esc(config.configPath || 'config.json')} in your text editor. Restart Deckhand after editing.` },
     { kind: 'fullscreen', name: '⛶ toggle fullscreen' },
@@ -689,6 +753,7 @@ async function activateHome(alt = false) {
   if (it.kind === 'new') { newProject(); return; }
   if (it.kind === 'tutorial') { startTutorial(); return; }
   if (it.kind === 'theme') { cycleTheme(alt ? -1 : 1); renderHome(false); return; }
+  if (it.kind === 'usage') { toggleUsage(); renderHome(false); return; }
   if (it.kind === 'textsize') { stepZoom(alt ? -1 : 1); renderHome(false); return; }
   if (it.kind === 'shell') { closeOverlay(true); await openSession({ cwd: '~', kind: 'shell' }); return; }
   if (it.kind === 'cloud') { closeOverlay(true); await openSession({ cwd: '~', teleport: true }); return; }

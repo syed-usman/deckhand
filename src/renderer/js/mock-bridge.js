@@ -4,6 +4,7 @@
 
 const DIM = '\x1b[38;5;244m', ORANGE = '\x1b[38;5;209m', GREEN = '\x1b[38;5;114m', BOLD = '\x1b[1m', RESET = '\x1b[0m';
 
+const statusFns = [];
 export function createMockDeck() {
   const dataFns = [];
   const exitFns = [];
@@ -100,6 +101,12 @@ export function createMockDeck() {
           row(`  cwd: ${path}`, DIM) +
           `${ORANGE}╰${'─'.repeat(W)}╯${RESET}`);
         prompt(id);
+        const now = Date.now() / 1000;
+        if (kind !== 'shell') setTimeout(() => statusFns.forEach((fn) => fn(id, {
+          model: { id: 'claude-opus-5-5', display_name: 'Opus 5.5' }, effort: { level: 'high' }, cost: { total_duration_ms: 47 * 60e3 },
+          context_window: { used_percentage: 38, total_input_tokens: 76000, context_window_size: 200000 },
+          rate_limits: { five_hour: { used_percentage: 64, resets_at: now + 2 * 3600 + 14 * 60 }, seven_day: { used_percentage: 41, resets_at: now + 3 * 86400 + 5 * 3600 } },
+        })), 400);
       }, 250);
       return { id, cwd: path, name: path.split('/').pop() || path };
     },
@@ -126,6 +133,7 @@ export function createMockDeck() {
     toggleFullscreen: () => document.documentElement.requestFullscreen?.(),
     openConfig: () => {},
     openUrl: (u) => console.log('open', u),
+    onSessionStatus: (fn) => statusFns.push(fn),
     readClipboard: async () => 'https://claude.ai/oauth/code#abc123',
   };
 }
