@@ -1,0 +1,7 @@
+node_modules/
+vendor/
+dist/
+test/*.wav
+*.log
+.DS_Store
+__pycache__/

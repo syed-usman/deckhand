@@ -1,0 +1,74 @@
+{
+  "name": "deckhand",
+  "version": "0.1.0",
+  "description": "Controller-first frontend for Claude Code on the Steam Deck. Unofficial; not affiliated with Anthropic or Valve.",
+  "main": "src/main/main.js",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "selftest": "electron . --selftest --no-sandbox",
+    "check": "node --check src/main/main.js && node --check src/main/config.js && node --check src/main/preload.js && python3 -m py_compile src/main/pty_bridge.py",
+    "preview": "python3 -m http.server 5178 --bind 127.0.0.1 # then open http://127.0.0.1:5178/src/renderer/index.html",
+    "dist": "node scripts/vendor.mjs && electron-builder --linux AppImage",
+    "postinstall": "node scripts/vendor.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.1.0",
+    "@fontsource-variable/jetbrains-mono": "^5.1.0",
+    "@huggingface/transformers": "^3.5.0",
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/addon-unicode11": "^0.8.0",
+    "@xterm/addon-webgl": "^0.18.0",
+    "@xterm/xterm": "^5.5.0",
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "homepage": "https://github.com/syed-usman/deckhand",
+  "author": {
+    "name": "Deckhand contributors"
+  },
+  "build": {
+    "appId": "io.github.deckhand",
+    "productName": "Deckhand",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**",
+      "vendor/**",
+      "build/icon.png",
+      "package.json",
+      "!**/*.map"
+    ],
+    "asarUnpack": [
+      "src/main/pty_bridge.py"
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Development",
+      "icon": "build/icon.png",
+      "executableName": "deckhand",
+      "artifactName": "Deckhand-${version}-${arch}.AppImage",
+      "desktop": {
+        "entry": {
+          "Name": "Deckhand",
+          "Comment": "Controller-first frontend for Claude Code",
+          "Keywords": "claude;ai;code;terminal;steam deck;",
+          "StartupWMClass": "Deckhand"
+        }
+      }
+    }
+  },
+  "desktopName": "deckhand.desktop",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/syed-usman/deckhand.git"
+  },
+  "bugs": {
+    "url": "https://github.com/syed-usman/deckhand/issues"
+  }
+}
