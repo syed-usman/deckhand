@@ -1,7 +1,7 @@
 // Deckhand main process: windows, sessions (claude in a PTY), config, projects.
 'use strict';
 
-const { app, BrowserWindow, ipcMain, protocol, net, session, shell, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, session, shell, clipboard, powerSaveBlocker } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -263,6 +263,15 @@ function serveApp() {
   });
 }
 
+// Keeps the screen on while Deckhand is open: reading, talking and waiting for Claude involve
+// no keyboard or mouse input, so the desktop's idle timer would otherwise dim and blank it.
+// Uses the desktop's own inhibit (org.freedesktop.ScreenSaver); released when Deckhand quits.
+function keepAwake() {
+  const log = (line) => { try { fs.appendFileSync(diagFile, `${line}\n`); } catch { /* no log */ } };
+  if (config.keepScreenOn === false || SELFTEST) return;
+  try { const id = powerSaveBlocker.start('prevent-display-sleep'); log(`keep screen on: ${powerSaveBlocker.isStarted(id)}`); } catch (err) { log(`keep screen on failed: ${err.message}`); }
+}
+
 function createWindow() {
   const launchedBySteam = !!(process.env.SteamGameId || process.env.SteamAppId);
   win = new BrowserWindow({
@@ -319,6 +328,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler((_wc, perm) => allow.has(perm));
   createWindow();
   startPad();
+  keepAwake();
 });
 
 app.on('window-all-closed', () => app.quit());

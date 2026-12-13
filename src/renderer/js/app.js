@@ -406,17 +406,13 @@ function renderCrumb() {
   $('crumb').innerHTML = html;
 }
 
+// Title bar: battery and clock always; anything else only when something needs attention.
 function renderChips() {
-  const c = $('chip-claude');
-  c.className = config.claudeFound ? 'ok' : 'bad';
-  c.textContent = config.claudeFound ? '● claude' : '● claude not found';
-  const v = $('chip-voice');
+  const show = (id, text, cls = 'warn') => { const el = $(id); el.hidden = !text; el.textContent = text || ''; el.className = cls; };
+  show('chip-claude', config.claudeFound ? '' : 'Claude Code not found', 'bad');
   const vs = S.voiceState;
-  v.className = vs === 'error' ? 'warn' : '';
-  v.textContent = vs === 'off' ? 'voice: off' : vs === 'ready' ? 'voice: ready' : vs === 'error' ? 'voice: error' : vs.startsWith('loading') ? `voice: ${vs.slice(8)}%` : 'voice';
-  const p = $('chip-pad');
-  p.className = pad.source === 'none' ? 'warn' : '';
-  p.textContent = `pad: ${pad.source === 'direct' ? 'direct' : pad.source === 'gamepad' ? 'gamepad' : 'none'}`;
+  show('chip-voice', vs === 'error' ? 'voice not working' : vs.startsWith('loading') ? `getting voice ready ${vs.slice(8)}%` : '', vs === 'error' ? 'warn' : '');
+  show('chip-pad', pad.source === 'none' ? 'no controller input' : pad.source === 'gamepad' ? 'trackpads and back grips off' : '');
 }
 
 function tickClock() {

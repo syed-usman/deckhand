@@ -22,6 +22,8 @@ const DEFAULTS = {
   // Side panel with context use and your plan's 5-hour and weekly limits. It works by giving
   // Claude Code sessions started here a status line command (overriding your own statusLine).
   usagePanel: true,
+  // Keep the screen from dimming and turning off while Deckhand is open.
+  keepScreenOn: true,
   // Read the Deck's controller directly (hidraw), so trackpads and back grips work and
   // Steam's controller layout doesn't matter. false: use the browser Gamepad API only.
   directInput: true,

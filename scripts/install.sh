@@ -44,6 +44,10 @@ command -v update-desktop-database >/dev/null && update-desktop-database "$DESKT
 
 echo "Installed: $APPS/Deckhand.AppImage"
 echo
+# Steam library artwork, if Deckhand is already in Steam (harmless otherwise).
+python3 "$(dirname "$0")/steam-art.py" "$(dirname "$0")/../build/steam" 2>/dev/null || true
+# Steam library artwork, if Deckhand is already in Steam (harmless otherwise).
+python3 "$(dirname "$0")/steam-art.py" "$(dirname "$0")/../build/steam" 2>/dev/null || true
 echo "Next:"
 echo "  1. Steam (Desktop Mode) > Games > Add a Non-Steam Game to My Library > tick Deckhand."
 echo "  2. Need Claude Code? Open Deckhand > Shell, run: curl -fsSL https://claude.ai/install.sh | bash"
