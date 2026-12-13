@@ -1,6 +1,7 @@
 # Flatpak manifest for Deckhand (Flathub).
 # Packages the Linux build from a GitHub release (electron-builder's tar.gz); Electron runs
-# through zypak from the Electron base app. Local test build: flatpak/build-local.sh
+# through zypak from the Electron base app. Everything is fetched from the release tag.
+# Local test build from dist/: flatpak/build-local.sh
 id: io.github.syed_usman.Deckhand
 runtime: org.freedesktop.Platform
 runtime-version: '26.08'
@@ -37,13 +38,18 @@ modules:
     sources:
       - type: archive
         url: https://github.com/syed-usman/deckhand/releases/download/v0.1.0/Deckhand-0.1.0-x64.tar.gz
-        sha256: SHA256_OF_RELEASE_TARBALL
+        sha256: 6b029e8c247fbb9da852c556afcd564ce1572c3c7054e7fb56c52e0b29586e86
         dest: deckhand
+      - type: script
+        dest-filename: deckhand.sh
+        commands:
+          - exec zypak-wrapper /app/deckhand/deckhand "$@"
       - type: file
-        path: deckhand.sh
+        url: https://raw.githubusercontent.com/syed-usman/deckhand/v0.1.0/flatpak/io.github.syed_usman.Deckhand.desktop
+        sha256: d05a75c40b371902066bce44b449fd18dabebbae0ab2f95515a4c08857a3c3a3
       - type: file
-        path: io.github.syed_usman.Deckhand.desktop
+        url: https://raw.githubusercontent.com/syed-usman/deckhand/v0.1.0/flatpak/io.github.syed_usman.Deckhand.metainfo.xml
+        sha256: 4d791447f6cbc846448840267e84e3ef25a89245ea0a5206e14370dd467f19f1
       - type: file
-        path: io.github.syed_usman.Deckhand.metainfo.xml
-      - type: file
-        path: ../build/icon.png
+        url: https://raw.githubusercontent.com/syed-usman/deckhand/v0.1.0/build/icon.png
+        sha256: e7de3eeadd7c3f85f168a51ae2cfd48da94e8ca15936ef864b7564aa1b16204d
