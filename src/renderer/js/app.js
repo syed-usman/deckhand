@@ -1069,9 +1069,11 @@ async function startTalk(key = 'R2') {
   $('composer-sub').textContent = `release ${key} when you’re done`;
   sfx('micOn');
   pad.rumble(0.15, 0.3, 50);
+  deck.diag?.(`voice: listening (${key})`);
   try {
     await voice.start();
   } catch (err) {
+    deck.diag?.(`voice: microphone error ${err.message}`);
     S.comp.listening = false;
     $('composer').classList.remove('listening');
     $('composer-title').textContent = 'Microphone unavailable';
@@ -1089,7 +1091,10 @@ async function stopTalk() {
   $('composer-title').textContent = S.voiceState.startsWith('loading') ? `Getting voice ready… ${S.voiceState.slice(8)}%` : 'Transcribing…';
   $('composer-sub').textContent = 'whisper on this Deck · nothing is sent until you press A';
   try {
+    deck.diag?.('voice: transcribing');
+    const t0 = performance.now();
     const text = await voice.stop();
+    deck.diag?.(`voice: transcribed ${text ? text.length : 0} chars in ${Math.round(performance.now() - t0)} ms`);
     const box = $('composer-text');
     if (text) box.value = (box.value.trim() ? box.value.trim() + ' ' : '') + text;
     const project = S.comp.purpose === 'project';
@@ -1097,6 +1102,7 @@ async function stopTalk() {
     $('composer-sub').textContent = !box.value.trim() ? `hold ${S.comp.key} and try again` : project ? 'A creates the folder and starts Claude in it' : `A sends · hold ${S.comp.key} to add more`;
     if (text && config.voice.autoSend && S.comp.fresh && !project) composerDown('A');
   } catch (err) {
+    deck.diag?.(`voice: error ${err.message}`);
     $('composer-title').textContent = 'Voice error';
     $('composer-sub').textContent = err.message;
   } finally {
@@ -1770,6 +1776,10 @@ async function runSelftest() {
   }
   deck.selftestDone?.(report);
 }
+
+// Errors in the window go to the log too.
+window.addEventListener('error', (e) => deck.diag?.(`window error: ${e.message} ${e.filename?.split('/').pop() || ''}:${e.lineno || ''}`));
+window.addEventListener('unhandledrejection', (e) => deck.diag?.(`window promise error: ${e.reason?.message || e.reason}`));
 
 // ------------------------------------------------------------------ input diagnostics
 // Written to ~/.config/deckhand/diagnostics.log so controller problems can be diagnosed.

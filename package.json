@@ -1,6 +1,6 @@
 {
   "name": "deckhand",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Controller-first frontend for Claude Code on the Steam Deck. Unofficial; not affiliated with Anthropic or Valve.",
   "main": "src/main/main.js",
   "license": "MIT",

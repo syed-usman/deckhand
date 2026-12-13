@@ -20,6 +20,12 @@ const PAD_HELPER = unpacked('deckpad.py');
 const STATUS_HELPER = unpacked('statusline.py');
 const SELFTEST = process.argv.includes('--selftest');
 
+// Game Mode sets GTK_IM_MODULE=Steam, which pops up Steam's on-screen keyboard whenever a text
+// field gets focus, and the terminal always has one. Deckhand is driven by voice and buttons, so
+// drop it before any window exists; STEAM + X still opens the keyboard on demand.
+const STEAM_IM = process.env.GTK_IM_MODULE;
+if (/^steam$/i.test(process.env.GTK_IM_MODULE || '')) delete process.env.GTK_IM_MODULE;
+
 // Chromium flags: native Wayland when available, smooth rendering on the Deck's GPU.
 app.commandLine.appendSwitch('enable-features', 'WaylandWindowDecorations');
 app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
@@ -201,6 +207,7 @@ function restart(tabs) {
   if (host.IN_FLATPAK) spawn('flatpak-spawn', ['--host', 'flatpak', 'run', process.env.FLATPAK_ID], { detached: true, stdio: 'ignore' }).unref();
   else if (APP_FILE) app.relaunch({ execPath: APP_FILE, args });
   else app.relaunch();
+  quitReason = 'restart';
   setTimeout(() => app.quit(), 100);
   return { ok: true };
 }
@@ -291,7 +298,7 @@ ipcMain.handle('projects:create', (_e, spoken) => createProject(spoken));
 ipcMain.on('session:write', (_e, id, data) => sessions.get(id)?.child.stdin.write(data));
 ipcMain.on('session:resize', (_e, id, cols, rows) => sessions.get(id)?.child.stdio[3].write(`resize ${cols | 0} ${rows | 0}\n`));
 ipcMain.on('session:kill', (_e, id) => sessions.get(id)?.child.kill('SIGHUP'));
-ipcMain.on('app:quit', () => app.quit());
+ipcMain.on('app:quit', () => { quitReason = 'quit from Home'; app.quit(); });
 ipcMain.handle('app:restart', (_e, tabs) => restart(tabs));
 ipcMain.handle('app:take-restore', () => takeRestore());
 ipcMain.handle('app:update-ready', () => updateReady());
@@ -301,7 +308,17 @@ ipcMain.handle('git:revert', (_e, cwd, file, status) => gitInfo.revertFile(expan
 ipcMain.handle('pad:status', () => padStatus);
 // Input diagnostics: what Chromium actually receives from Steam Input (gamepad vs keyboard).
 const diagFile = path.join(path.dirname(configPath()), 'diagnostics.log');
-try { fs.writeFileSync(diagFile, `Deckhand ${app.getVersion()} ${new Date().toISOString()} SteamGameId=${process.env.SteamGameId || '-'} SteamAppId=${process.env.SteamAppId || '-'} XDG_SESSION_TYPE=${process.env.XDG_SESSION_TYPE || '-'}\n`); } catch {}
+// The previous run's log is kept, so a run that ended unexpectedly can still be read after a restart.
+try { fs.mkdirSync(path.dirname(diagFile), { recursive: true }); } catch { /* exists */ }
+try { fs.renameSync(diagFile, diagFile.replace(/\.log$/, '.previous.log')); } catch { /* first run */ }
+try { fs.writeFileSync(diagFile, `Deckhand ${app.getVersion()} ${new Date().toISOString()} SteamGameId=${process.env.SteamGameId || '-'} SteamAppId=${process.env.SteamAppId || '-'} XDG_SESSION_TYPE=${process.env.XDG_SESSION_TYPE || '-'} im=${STEAM_IM || '-'}\n`); } catch {}
+const diag = (line) => { try { fs.appendFileSync(diagFile, `${new Date().toISOString().slice(11, 19)} ${line}\n`); } catch { /* no log */ } };
+// Why Deckhand ended, for the log.
+let quitReason = '';
+process.on('uncaughtException', (err) => diag(`main error: ${err?.stack || err}`));
+process.on('unhandledRejection', (err) => diag(`main promise error: ${err?.stack || err}`));
+for (const sig of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(sig, () => { quitReason = quitReason || `signal ${sig}`; app.quit(); });
+app.on('child-process-gone', (_e, d) => diag(`child process gone: ${d.type} ${d.reason} code=${d.exitCode}${d.name ? ` ${d.name}` : ''}`));
 ipcMain.on('diag:log', (_e, line) => { try { fs.appendFileSync(diagFile, `${(performance.now() / 1000).toFixed(2)} ${line}\n`); } catch {} });
 ipcMain.on('app:toggle-fullscreen', () => win && win.setFullScreen(!win.isFullScreen()));
 ipcMain.on('app:open-config', () => shell.openPath(configPath()));
@@ -393,6 +410,12 @@ function createWindow() {
     },
   });
   win.removeMenu();
+  win.on('close', () => { quitReason = quitReason || 'window closed (by the desktop or Steam)'; });
+  // A crashed page is logged and reloaded instead of leaving a blank window.
+  win.webContents.on('render-process-gone', (_e, d) => {
+    diag(`window process gone: ${d.reason} code=${d.exitCode}`);
+    if (d.reason !== 'clean-exit' && !win.isDestroyed()) setTimeout(() => { if (!win.isDestroyed()) win.webContents.reload(); }, 500);
+  });
   // Never navigate away from the app; open links in the system browser.
   win.webContents.setWindowOpenHandler(({ url }) => { openUrl(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://')) { e.preventDefault(); openUrl(url); } });
@@ -430,5 +453,6 @@ app.whenReady().then(() => {
   keepAwake();
 });
 
-app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { padChild?.kill(); for (const { child } of sessions.values()) child.kill('SIGHUP'); });
+app.on('window-all-closed', () => { quitReason = quitReason || 'window closed'; app.quit(); });
+app.on('before-quit', () => {
+  diag(`quitting: ${quitReason || 'app quit'}`); padChild?.kill(); for (const { child } of sessions.values()) child.kill('SIGHUP'); });
