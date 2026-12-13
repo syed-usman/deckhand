@@ -18,7 +18,7 @@ const STICK_DIR = 0.6;   // left stick acts as a d-pad past this
 const DEADZONE = 0.18;
 const STEAM_ECHO_MS = 350; // keys/clicks this close to controller activity are Steam's copies
 
-const KEY_ALWAYS = { F1: 'SELECT', F2: 'L2', F3: 'R2', F4: 'START', F5: 'L1', F6: 'R1', F7: 'L5' };
+const KEY_ALWAYS = { F1: 'SELECT', F2: 'L2', F3: 'R2', F4: 'START', F5: 'L1', F6: 'R1', F7: 'L5', F8: 'R5' };
 const KEY_OVERLAY = { Enter: 'A', Escape: 'B', ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', x: 'X', y: 'Y' };
 const STEAM_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Tab', ' ', 'PageUp', 'PageDown', 'Home', 'End', 'Backspace']);
 

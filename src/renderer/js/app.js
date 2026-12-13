@@ -950,7 +950,7 @@ const CALLOUTS = [
 ];
 const GRIPS = [
   ['L1 · R1', 'switch session'], ['L2', 'hold: prompt ring'], ['R2', 'hold to talk'], ['L4', 'stop Claude (esc)'],
-  ['L5', 'changes (git diff)'], ['R4', 'hold to talk'], ['R5', 'not used'], ['⧉ + ↑↓', 'text size'],
+  ['L5', 'changes (git diff)'], ['R4', 'hold to talk'], ['R5', 'paste'], ['⧉ + ↑↓', 'text size'],
 ];
 function renderHelp() {
   $('help-sub').textContent = pad.source === 'direct' ? 'Reading the Deck’s controller directly, so any Steam controller layout works.' : pad.source === 'gamepad' ? 'Using Steam’s virtual gamepad: the trackpads and back grips need direct input (see settings).' : 'No controller input yet.';
@@ -1132,11 +1132,34 @@ async function tutVoiceStop() {
   }
 }
 
+// ------------------------------------------------------------------ paste (R5)
+// Pastes the clipboard (text copied in the browser, a sign-in code, a URL) into the terminal,
+// or into the voice box when it is open.
+async function pasteClipboard() {
+  let text = '';
+  try { text = (await deck.readClipboard?.()) || ''; } catch { /* no clipboard */ }
+  text = text.replace(/\r\n?/g, '\n');
+  if (!text.trim()) { toast('The clipboard is empty. Copy something first, then press R5.', true); return; }
+  if (S.overlay === 'composer') {
+    const box = $('composer-text');
+    box.value = (box.value ? `${box.value} ` : '') + text.trim();
+    toast('Pasted');
+    return;
+  }
+  const s = active();
+  if (!s || s.status === 'exited') { toast('Open a session first, then press R5 to paste', true); return; }
+  s.term.paste(text.length > 1 && !text.includes('\n') ? text.trim() : text);
+  s.term.scrollToBottom();
+  sfx('select');
+  toast(`Pasted ${text.length > 40 ? `${text.trim().slice(0, 37)}…` : text.trim()} · A to send`);
+}
+
 // ------------------------------------------------------------------ input routing
 const TALK = new Set(['R2', 'R4']);
 
 function terminalDown(b) {
   const s = active();
+  if (b === 'R5') { pasteClipboard(); return; }
   if (b === 'START') { openOverlay('home'); sfx('open'); return; }
   if (b === 'L2') { openRing('l2'); return; }
   if (TALK.has(b)) { startTalk(b); return; }
@@ -1201,7 +1224,8 @@ function overlayDown(b) {
       else if (b === 'B') cancelWheel();
       break;
     case 'composer':
-      if (TALK.has(b)) startTalk(b);
+      if (b === 'R5') pasteClipboard();
+      else if (TALK.has(b)) startTalk(b);
       else composerDown(b);
       break;
     case 'help':

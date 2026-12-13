@@ -1,7 +1,7 @@
 // Deckhand main process: windows, sessions (claude in a PTY), config, projects.
 'use strict';
 
-const { app, BrowserWindow, ipcMain, protocol, net, session, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, session, shell, clipboard } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -176,6 +176,7 @@ function createSession({ cwd, cols, rows, kind, resume }) {
 
 ipcMain.handle('config:get', () => ({ ...config, configPath: configPath(), claudeFound: !!resolveClaude(), home: os.homedir() }));
 ipcMain.handle('projects:list', () => listProjects());
+ipcMain.handle('clipboard:read', () => clipboard.readText() || clipboard.readText('selection'));
 ipcMain.on('app:open-url', (_e, url) => openUrl(url));
 ipcMain.handle('threads:list', () => { try { return threads.list(config.recentConversations || 12); } catch { return []; } });
 ipcMain.handle('session:create', (_e, opts) => createSession(opts || {}));

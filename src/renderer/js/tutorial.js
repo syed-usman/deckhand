@@ -80,7 +80,7 @@ export const STEPS = [
   },
   {
     title: 'Back grips',
-    body: '<b>L4</b> stops Claude (Esc) from anywhere. <b>L5</b> opens <b>Changes</b>: every file Claude touched, as a diff you scroll with the left trackpad. <b>Press L4 and L5.</b>',
+    body: '<b>L4</b> stops Claude (Esc) from anywhere. <b>L5</b> opens <b>Changes</b>: every file Claude touched, as a diff you scroll with the left trackpad. <b>R5</b> pastes what you copied (a link, a sign-in code). <b>Press L4 and L5.</b>',
     parts: ['l4', 'l5'], expect: ['L4', 'L5'], all: true,
   },
   {

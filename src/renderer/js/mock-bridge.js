@@ -126,5 +126,6 @@ export function createMockDeck() {
     toggleFullscreen: () => document.documentElement.requestFullscreen?.(),
     openConfig: () => {},
     openUrl: (u) => console.log('open', u),
+    readClipboard: async () => 'https://claude.ai/oauth/code#abc123',
   };
 }

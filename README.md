@@ -52,6 +52,7 @@ The Deck's on-screen keyboard is no way to pair-program. Deckhand puts every Cla
 | <kbd>L2</kbd> (hold) | Prompt ring, aimed with the left stick, release to send |
 | <kbd>L4</kbd> | Stop Claude (Esc), or back out of any screen |
 | <kbd>L5</kbd> | Changes: review uncommitted files as diffs |
+| <kbd>R5</kbd> | Paste what you copied (a link, a sign-in code) |
 | <kbd>L1</kbd> / <kbd>R1</kbd> | Previous / next session |
 | <kbd>L3</kbd> / <kbd>R3</kbd> | Tab (autocomplete) / jump to latest output |
 | <kbd>☰</kbd> | Home: open sessions, recent conversations, projects |
