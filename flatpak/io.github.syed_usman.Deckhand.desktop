@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Deckhand
+GenericName=Claude Code frontend
+Comment=Use Claude Code with a game controller and your voice
+Exec=deckhand %U
+Icon=io.github.syed_usman.Deckhand
+Terminal=false
+Categories=Development;
+Keywords=claude;ai;code;terminal;steam deck;controller;voice;
+StartupWMClass=Deckhand

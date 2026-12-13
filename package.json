@@ -10,7 +10,7 @@
     "selftest": "electron . --selftest --no-sandbox",
     "check": "for f in src/main/*.js; do node --check $f || exit 1; done && python3 -m py_compile src/main/pty_bridge.py src/main/deckpad.py src/main/statusline.py",
     "preview": "python3 -m http.server 5178 --bind 127.0.0.1 # then open http://127.0.0.1:5178/src/renderer/index.html",
-    "dist": "node scripts/vendor.mjs && electron-builder --linux AppImage",
+    "dist": "node scripts/vendor.mjs && electron-builder --linux AppImage tar.gz",
     "postinstall": "node scripts/vendor.mjs"
   },
   "devDependencies": {
@@ -52,12 +52,13 @@
     ],
     "linux": {
       "target": [
-        "AppImage"
+        "AppImage",
+        "tar.gz"
       ],
       "category": "Development",
       "icon": "build/icon.png",
       "executableName": "deckhand",
-      "artifactName": "Deckhand-${version}-${arch}.AppImage",
+      "artifactName": "Deckhand-${version}-${arch}.${ext}",
       "desktop": {
         "entry": {
           "Name": "Deckhand",

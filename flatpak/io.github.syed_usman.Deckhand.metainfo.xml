@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.syed_usman.Deckhand</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Deckhand</name>
+  <summary>Use Claude Code with a game controller and your voice</summary>
+  <developer id="io.github.syed_usman">
+    <name>Syed Usman</name>
+  </developer>
+  <description>
+    <p>
+      Deckhand is a full-screen, controller-first frontend for Claude Code, made for the Steam Deck.
+      It runs the Claude Code command-line tool you already have installed and lets you drive it
+      without a keyboard: talk to it, pick prompts with the trackpads, approve its changes with the
+      face buttons and review diffs on the go.
+    </p>
+    <ul>
+      <li>Hold a trigger and speak: speech is transcribed on the device</li>
+      <li>Trace circles on the left trackpad to scroll; a ring of saved prompts under your right thumb</li>
+      <li>Permission prompts as a simple choice card: A yes, Y always, B no</li>
+      <li>Continue recent Claude Code conversations and start new ones per project</li>
+      <li>Review uncommitted changes as diffs and ask about a file by voice</li>
+      <li>A panel with context use and your plan's 5-hour and weekly limits</li>
+      <li>Zed's themes, in dark and light</li>
+    </ul>
+    <p>
+      Deckhand needs Claude Code installed on your system and a Claude account. It is an independent
+      project and is not affiliated with or endorsed by Anthropic.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.syed_usman.Deckhand.desktop</launchable>
+  <url type="homepage">https://github.com/syed-usman/deckhand</url>
+  <url type="bugtracker">https://github.com/syed-usman/deckhand/issues</url>
+  <url type="vcs-browser">https://github.com/syed-usman/deckhand</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Recent conversations and projects</caption>
+      <image>https://raw.githubusercontent.com/syed-usman/deckhand/main/docs/screenshots/home.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A permission prompt as a choice card</caption>
+      <image>https://raw.githubusercontent.com/syed-usman/deckhand/main/docs/screenshots/permission.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The prompt ring on the right trackpad</caption>
+      <image>https://raw.githubusercontent.com/syed-usman/deckhand/main/docs/screenshots/ring.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Reviewing changes</caption>
+      <image>https://raw.githubusercontent.com/syed-usman/deckhand/main/docs/screenshots/changes.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Context and plan limits beside the conversation</caption>
+      <image>https://raw.githubusercontent.com/syed-usman/deckhand/main/docs/screenshots/usage.png</image>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#74ade8</color>
+    <color type="primary" scheme_preference="dark">#282c33</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>touch</control>
+    <control>keyboard</control>
+    <control>voice</control>
+  </supports>
+  <recommends>
+    <control>gamepad</control>
+  </recommends>
+  <categories>
+    <category>Development</category>
+  </categories>
+  <releases>
+    <release version="0.1.0" date="2026-12-13">
+      <description>
+        <p>First release.</p>
+      </description>
+    </release>
+  </releases>
+</component>

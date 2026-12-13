@@ -1,0 +1,49 @@
+# Flatpak manifest for Deckhand (Flathub).
+# Packages the Linux build from a GitHub release (electron-builder's tar.gz); Electron runs
+# through zypak from the Electron base app. Local test build: flatpak/build-local.sh
+id: io.github.syed_usman.Deckhand
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: '26.08'
+command: deckhand
+separate-locales: false
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  # GPU, and the Steam Deck controller read directly (hidraw) for trackpads and back grips
+  - --device=all
+  # Microphone for voice prompts
+  - --socket=pulseaudio
+  # Claude Code runs on the host; the speech model downloads on first use
+  - --share=network
+  # Your projects, and Claude Code's conversations in ~/.claude
+  - --filesystem=home
+  # Runs the claude CLI, your shell and git on the host (Deckhand is a frontend for them)
+  - --talk-name=org.freedesktop.Flatpak
+  # Keeps the screen on while Deckhand is open
+  - --talk-name=org.freedesktop.ScreenSaver
+modules:
+  - name: deckhand
+    buildsystem: simple
+    build-commands:
+      - cp -a deckhand /app/deckhand
+      - install -Dm755 deckhand.sh /app/bin/deckhand
+      - install -Dm644 io.github.syed_usman.Deckhand.desktop -t /app/share/applications
+      - install -Dm644 io.github.syed_usman.Deckhand.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 icon.png /app/share/icons/hicolor/512x512/apps/io.github.syed_usman.Deckhand.png
+    sources:
+      - type: archive
+        url: https://github.com/syed-usman/deckhand/releases/download/v0.1.0/Deckhand-0.1.0-x64.tar.gz
+        sha256: SHA256_OF_RELEASE_TARBALL
+        dest: deckhand
+      - type: file
+        path: deckhand.sh
+      - type: file
+        path: io.github.syed_usman.Deckhand.desktop
+      - type: file
+        path: io.github.syed_usman.Deckhand.metainfo.xml
+      - type: file
+        path: ../build/icon.png
