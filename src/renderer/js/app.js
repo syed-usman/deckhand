@@ -359,6 +359,51 @@ function requestClose(s) {
   toast(`Press again to close ${s.name}${s.status === 'working' ? ' · Claude is still working' : ''}`);
 }
 
+// Restart and reopen: asks once more if Claude is busy in a tab, since that work is interrupted.
+async function restartApp() {
+  if (!deck.restart) { location.reload(); return; }
+  const open = S.sessions.filter((s) => s.status !== 'exited');
+  const busy = open.find((s) => s.status === 'working');
+  const now = Date.now();
+  if (busy && !(S.restartArm && now - S.restartArm < 3000)) {
+    S.restartArm = now;
+    toast(`Claude is working in ${busy.name} · press again to restart anyway`);
+    return;
+  }
+  S.restartArm = 0;
+  toast(open.length ? `Restarting · ${open.length} tab${open.length > 1 ? 's' : ''} will reopen` : 'Restarting…');
+  const res = await deck.restart(open.map((s) => ({ sid: s.id, name: s.name, conversation: s.info?.session_id, active: s === active() })));
+  if (res?.error) toast(`Could not restart: ${res.error}`, true);
+}
+
+// After a restart: reopen the tabs that were open, in order, and return to the one in use.
+async function reopenTabs() {
+  const tabs = (await deck.takeRestore?.()) || [];
+  if (!tabs.length) return false;
+  closeOverlay(true);
+  let focus = -1;
+  for (const t of tabs) {
+    const s = t.kind === 'shell' ? await openSession({ cwd: t.cwd, kind: 'shell' })
+      : t.conversation ? await openSession({ cwd: t.cwd, thread: { id: t.conversation, file: '', title: t.name || base(t.cwd) } })
+        : await openSession({ cwd: t.cwd });
+    if (s && t.active) focus = S.sessions.indexOf(s);
+  }
+  if (!S.sessions.length) { openOverlay('home'); return true; }
+  activate(focus >= 0 ? focus : 0);
+  toast(`Reopened ${S.sessions.length} tab${S.sessions.length > 1 ? 's' : ''}`);
+  return true;
+}
+
+// A new AppImage put in place of this one: offer the restart once.
+setInterval(async () => {
+  if (S.updateReady || !deck.updateReady) return;
+  if (await deck.updateReady()) {
+    S.updateReady = true;
+    toast('A new version of Deckhand is installed · Home → ⟳ restart to use it');
+    if (S.overlay === 'home') renderHome(false);
+  }
+}, 60000);
+
 function closeSession(s) {
   deck.kill(s.id);
   s.term.dispose();
@@ -461,7 +506,7 @@ function renderHud() {
       left = `${S.sessions.length} open · ${threads.length} recent`;
       hints = it?.kind === 'thread'
         ? [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', 'continue', 'A'), hint('R2', 'continue and say…', 'R2'), hint('X', 'new here', 'X'), hint('Y', 'changes', 'Y'), S.sessions.length ? hint('B', 'back', 'B') : '']
-        : [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', it?.kind === 'project' ? 'new conversation' : it?.kind === 'theme' ? 'next theme' : it?.kind === 'textsize' ? 'bigger' : 'open', 'A'), it?.kind === 'theme' || it?.kind === 'textsize' ? hint('X', it.kind === 'theme' ? 'previous' : 'smaller', 'X') : '', it?.cwd ? hint('Y', 'changes', 'Y') : '', it?.kind === 'session' ? hint('X', 'close', 'X') : it?.cwd ? hint('X', 'shell here', 'X') : '', hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : ''];
+        : [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', it?.kind === 'project' ? 'new conversation' : it?.kind === 'theme' ? 'next theme' : it?.kind === 'textsize' ? 'bigger' : it?.kind === 'restart' ? 'restart' : 'open', 'A'), it?.kind === 'theme' || it?.kind === 'textsize' ? hint('X', it.kind === 'theme' ? 'previous' : 'smaller', 'X') : '', it?.cwd ? hint('Y', 'changes', 'Y') : '', it?.kind === 'session' ? hint('X', 'close', 'X') : it?.cwd ? hint('X', 'shell here', 'X') : '', hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : ''];
       break;
     }
     case 'changes':
@@ -585,7 +630,7 @@ function closeOverlay(toSession = false) {
 // ------------------------------------------------------------------ home
 let projects = [];
 let threads = [];
-const SECTION = { session: 'Open now', thread: 'Recent conversations', web: 'Recent conversations', project: 'Projects', new: 'Start', shell: 'Start', tutorial: 'More', config: 'More', fullscreen: 'More', quit: 'More' };
+const SECTION = { session: 'Open now', thread: 'Recent conversations', web: 'Recent conversations', project: 'Projects', new: 'Start', shell: 'Start', tutorial: 'More', config: 'More', fullscreen: 'More', restart: 'More', quit: 'More' };
 const base = (p) => String(p || '').split('/').filter(Boolean).pop() || p;
 
 // Continues a saved conversation, or switches to it if it is already open.
@@ -617,6 +662,7 @@ function homeItems() {
     { kind: 'tutorial', name: '? controls tour', about: 'The two-minute tour of every control.' },
     { kind: 'config', name: '⚙ settings file', about: `Opens ${esc(config.configPath || 'config.json')} in your text editor. Restart Deckhand after editing.` },
     { kind: 'fullscreen', name: '⛶ toggle fullscreen' },
+    { kind: 'restart', name: '⟳ restart', end: S.updateReady ? 'update ready' : '', about: `Quits and starts Deckhand again, then reopens your tabs: each Claude conversation continues where it was, shells reopen in their folder. Use it after installing an update${S.updateReady ? ' (a new version is installed and waiting)' : ''}. <b>A</b>: restart.` },
     { kind: 'quit', name: '⏻ quit' },
   );
   return items;
@@ -773,6 +819,7 @@ async function activateHome(alt = false) {
   if (it.kind === 'web') { openWebLink(); return; }
   if (it.kind === 'config') { deck.openConfig(); toast('Opened the settings file. Restart Deckhand after editing.'); return; }
   if (it.kind === 'fullscreen') { deck.toggleFullscreen(); return; }
+  if (it.kind === 'restart') { restartApp(); return; }
   if (it.kind === 'quit') deck.quit();
 }
 $('home-list').addEventListener('click', (e) => {
@@ -1563,6 +1610,7 @@ renderCrumb();
 if (!localStorage.getItem(TUT_KEY) && !params.has('selftest') && !params.has('s')) startTutorial();
 else openOverlay('home');
 if (voice) setTimeout(() => voice.warmUp(), 4000);
+if (!params.has('selftest') && !params.has('s')) reopenTabs();
 
 if (params.has('selftest')) runSelftest();
 if (params.has('s')) demoScreen(params.get('s'));

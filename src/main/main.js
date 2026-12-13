@@ -155,6 +155,65 @@ function createProject(spoken) {
   return { path: dir, name: slug, existed };
 }
 
+// ---------------------------------------------------------------- restart and reopen
+// Restart quits and starts Deckhand again, then reopens the tabs that were open: each Claude
+// conversation continues with --resume, shells reopen in their folder. Used after an update.
+const RESTORE_FILE = () => path.join(path.dirname(configPath()), 'restore.json');
+// The AppImage this copy runs from; replacing that file installs an update.
+const APP_FILE = process.env.APPIMAGE;
+const appStamp = () => { try { const st = fs.statSync(APP_FILE); return `${st.size}:${st.mtimeMs}`; } catch { return ''; } };
+const STARTED_FROM = APP_FILE ? appStamp() : '';
+
+function updateReady() {
+  if (!APP_FILE || !STARTED_FROM) return false;
+  const now = appStamp();
+  return !!now && now !== STARTED_FROM;
+}
+
+// The conversation a Claude tab is in: the id its status line reported, otherwise the newest
+// transcript written in its folder since the tab started.
+function conversationOf(sid, reported) {
+  const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (reported && ID.test(reported)) return reported;
+  const s = sessions.get(sid);
+  if (!s) return null;
+  const dir = path.join(os.homedir(), '.claude', 'projects', threads.projectKey(s.cwd));
+  let best = null;
+  try {
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.endsWith('.jsonl') || !ID.test(f.slice(0, -6))) continue;
+      const m = fs.statSync(path.join(dir, f)).mtimeMs;
+      if (m >= s.started - 2000 && (!best || m > best.m)) best = { id: f.slice(0, -6), m };
+    }
+  } catch { /* no conversation saved yet */ }
+  return best?.id || null;
+}
+
+function restart(tabs) {
+  const list = [];
+  for (const t of Array.isArray(tabs) ? tabs : []) {
+    const s = sessions.get(t.sid);
+    if (!s) continue;
+    list.push({ kind: s.kind, cwd: s.cwd, name: String(t.name || '').slice(0, 80), active: !!t.active, conversation: s.kind === 'claude' ? conversationOf(t.sid, t.conversation) : null });
+  }
+  try { fs.writeFileSync(RESTORE_FILE(), JSON.stringify({ at: Date.now(), tabs: list })); } catch (err) { return { error: err.message }; }
+  const args = process.argv.slice(1).filter((a) => a !== '--selftest');
+  if (host.IN_FLATPAK) spawn('flatpak-spawn', ['--host', 'flatpak', 'run', process.env.FLATPAK_ID], { detached: true, stdio: 'ignore' }).unref();
+  else if (APP_FILE) app.relaunch({ execPath: APP_FILE, args });
+  else app.relaunch();
+  setTimeout(() => app.quit(), 100);
+  return { ok: true };
+}
+
+// Read once at start; a file older than 10 minutes is ignored (a restart that never happened).
+function takeRestore() {
+  try {
+    const r = JSON.parse(fs.readFileSync(RESTORE_FILE(), 'utf8'));
+    fs.rmSync(RESTORE_FILE(), { force: true });
+    return Date.now() - r.at < 10 * 60 * 1000 ? r.tabs : [];
+  } catch { return []; }
+}
+
 // ---------------------------------------------------------------- sessions
 function createSession({ cwd, cols, rows, kind, resume, web }) {
   // kind "shell": a plain login shell (install/sign in to Claude Code, git, anything else).
@@ -216,7 +275,7 @@ function createSession({ cwd, cols, rows, kind, resume, web }) {
     send('session:exit', id, code);
   });
   child.on('error', (err) => send('session:data', id, new TextEncoder().encode(`\r\nDeckhand: ${err.message}\r\n`)));
-  sessions.set(id, { child, cwd: dir });
+  sessions.set(id, { child, cwd: dir, kind: kind === 'shell' ? 'shell' : 'claude', started: Date.now() });
   return { id, cwd: dir, name: path.basename(dir) || dir };
 }
 
@@ -231,6 +290,9 @@ ipcMain.on('session:write', (_e, id, data) => sessions.get(id)?.child.stdin.writ
 ipcMain.on('session:resize', (_e, id, cols, rows) => sessions.get(id)?.child.stdio[3].write(`resize ${cols | 0} ${rows | 0}\n`));
 ipcMain.on('session:kill', (_e, id) => sessions.get(id)?.child.kill('SIGHUP'));
 ipcMain.on('app:quit', () => app.quit());
+ipcMain.handle('app:restart', (_e, tabs) => restart(tabs));
+ipcMain.handle('app:take-restore', () => takeRestore());
+ipcMain.handle('app:update-ready', () => updateReady());
 ipcMain.handle('git:summary', (_e, cwd) => gitInfo.summary(expand(cwd)));
 ipcMain.handle('git:diff', (_e, cwd, file, status) => gitInfo.fileDiff(expand(cwd), file, status));
 ipcMain.handle('git:revert', (_e, cwd, file, status) => gitInfo.revertFile(expand(cwd), file, status));
