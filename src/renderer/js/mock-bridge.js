@@ -51,12 +51,31 @@ export function createMockDeck() {
       ],
     }),
     listProjects: async () => [
-      { name: 'space-game', path: '/home/deck/Projects/space-game', git: true },
-      { name: 'dotfiles', path: '/home/deck/Projects/dotfiles', git: true },
-      { name: 'deck-mods', path: '/home/deck/Projects/deck-mods', git: false },
-      { name: 'website', path: '/home/deck/Projects/website', git: true },
-      { name: 'notes', path: '/home/deck/Projects/notes', git: false },
+      { name: 'space-game', path: '/home/deck/Projects/space-game', git: true, mtime: Date.now() - 12 * 60e3 },
+      { name: 'deckhand', path: '/home/deck/Projects/deckhand', git: true, mtime: Date.now() - 2 * 3600e3 },
+      { name: 'dotfiles', path: '/home/deck/Projects/dotfiles', git: true, mtime: Date.now() - 26 * 3600e3 },
+      { name: 'website', path: '/home/deck/Projects/website', git: true, mtime: Date.now() - 3 * 86400e3 },
+      { name: 'notes', path: '/home/deck/Projects/notes', git: false, mtime: Date.now() - 6 * 86400e3 },
     ],
+    gitSummary: async (cwd) => (/notes$/.test(cwd) ? { git: false } : {
+      git: true, branch: 'feat/enemies', add: 118, del: 9,
+      lastCommit: { subject: 'Add wave counter to the HUD', when: '2 hours ago' },
+      files: [
+        { path: 'src/game/spawner.ts', status: '?', add: 64, del: 0 },
+        { path: 'test/spawner.test.ts', status: '?', add: 41, del: 0 },
+        { path: 'src/game/world.ts', status: 'M', add: 13, del: 9 },
+      ],
+    }),
+    gitDiff: async (_cwd, file) => ({ text: file.endsWith('world.ts')
+      ? '@@ -40,7 +40,9 @@ export class World {\n   tick(dt: number) {\n-    this.enemies.forEach((e) => e.update(dt));\n+    this.spawner.update(dt);\n+    for (const e of this.enemies) e.update(dt);\n     this.player.update(dt);\n   }'
+      : '@@ -0,0 +1,17 @@ new file\n' + [
+        "import { World } from './world';", "import { Enemy } from './enemy';", '',
+        '/** Spawns enemies in waves that grow 35% each round. */', 'export class EnemySpawner {',
+        '  private wave = 0;', '  constructor(private world: World, private base = 3) {}', '',
+        '  countFor(wave: number): number {', '    return Math.round(this.base * 1.35 ** wave);', '  }', '',
+        '  next(): void {', '    const n = this.countFor(this.wave++);', '    for (let i = 0; i < n; i++) this.world.add(new Enemy());', '  }', '}',
+      ].map((l) => '+' + l).join('\n') }),
+    gitRevert: async () => ({ ok: true }),
     createProject: async (name) => {
       const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
       return { path: `/home/deck/Projects/${slug}`, name: slug, existed: false };

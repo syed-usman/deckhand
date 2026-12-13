@@ -8,10 +8,13 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { loadConfig, configPath } = require('./config');
+const gitInfo = require('./git');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 // Python needs a real file, so the bridge is unpacked from the app archive.
-const BRIDGE = path.join(__dirname, 'pty_bridge.py').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+const unpacked = (f) => path.join(__dirname, f).replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+const BRIDGE = unpacked('pty_bridge.py');
+const PAD_HELPER = unpacked('deckpad.py');
 const SELFTEST = process.argv.includes('--selftest');
 
 // Chromium flags: native Wayland when available, smooth rendering on the Deck's GPU.
@@ -85,7 +88,10 @@ function listProjects() {
       seen.add(full);
       let mtime = 0;
       try { mtime = fs.statSync(full).mtimeMs; } catch { /* ignore */ }
-      out.push({ name: e.name, path: full, root, git: fs.existsSync(path.join(full, '.git')), mtime });
+      const isGit = fs.existsSync(path.join(full, '.git'));
+      // In the home folder itself only git repositories count (not Music, Downloads…).
+      if (!isGit && root === os.homedir()) continue;
+      out.push({ name: e.name, path: full, root, git: isGit, mtime });
     }
   }
   out.sort((a, b) => b.mtime - a.mtime);
@@ -133,8 +139,41 @@ ipcMain.on('session:write', (_e, id, data) => sessions.get(id)?.child.stdin.writ
 ipcMain.on('session:resize', (_e, id, cols, rows) => sessions.get(id)?.child.stdio[3].write(`resize ${cols | 0} ${rows | 0}\n`));
 ipcMain.on('session:kill', (_e, id) => sessions.get(id)?.child.kill('SIGHUP'));
 ipcMain.on('app:quit', () => app.quit());
+ipcMain.handle('git:summary', (_e, cwd) => gitInfo.summary(expand(cwd)));
+ipcMain.handle('git:diff', (_e, cwd, file, status) => gitInfo.fileDiff(expand(cwd), file, status));
+ipcMain.handle('git:revert', (_e, cwd, file, status) => gitInfo.revertFile(expand(cwd), file, status));
+ipcMain.handle('pad:status', () => padStatus);
+// Input diagnostics: what Chromium actually receives from Steam Input (gamepad vs keyboard).
+const diagFile = path.join(path.dirname(configPath()), 'diagnostics.log');
+try { fs.writeFileSync(diagFile, `Deckhand ${app.getVersion()} ${new Date().toISOString()} SteamGameId=${process.env.SteamGameId || '-'} SteamAppId=${process.env.SteamAppId || '-'} XDG_SESSION_TYPE=${process.env.XDG_SESSION_TYPE || '-'}\n`); } catch {}
+ipcMain.on('diag:log', (_e, line) => { try { fs.appendFileSync(diagFile, `${(performance.now() / 1000).toFixed(2)} ${line}\n`); } catch {} });
 ipcMain.on('app:toggle-fullscreen', () => win && win.setFullScreen(!win.isFullScreen()));
 ipcMain.on('app:open-config', () => shell.openPath(configPath()));
+
+// ---------------------------------------------------------------- direct controller
+// deckpad.py streams the Deck's own HID reports (see that file for why).
+let padChild = null;
+let padStatus = { device: null, error: 'starting' };
+const { parse: parsePad } = require('./deckpad');
+
+function startPad() {
+  if (config.directInput === false || process.platform !== 'linux') { padStatus = { device: null, error: 'disabled' }; return; }
+  padChild = spawn('python3', [PAD_HELPER], { stdio: ['pipe', 'pipe', 'pipe'] });
+  let pending = Buffer.alloc(0);
+  padChild.stdout.on('data', (chunk) => {
+    pending = Buffer.concat([pending, chunk]);
+    while (pending.length >= 64) { send('pad:state', parsePad(Buffer.from(pending.subarray(0, 64)))); pending = pending.subarray(64); }
+  });
+  padChild.stderr.on('data', (b) => {
+    for (const line of String(b).trim().split('\n')) {
+      padStatus = line.startsWith('device ') ? { device: line.slice(7), error: null } : { device: null, error: line.replace(/^error /, '') };
+      send('pad:status', padStatus);
+      try { fs.appendFileSync(diagFile, `pad ${line}\n`); } catch {}
+    }
+  });
+  padChild.on('exit', () => { padChild = null; padStatus = { device: null, error: 'helper exited' }; send('pad:status', padStatus); });
+  padChild.on('error', () => {});
+}
 
 // ---------------------------------------------------------------- window
 function serveApp() {
@@ -161,7 +200,7 @@ function createWindow() {
     minHeight: 560,
     show: !SELFTEST || !!process.env.DECKHAND_SELFTEST_SHOW,
     fullscreen: !SELFTEST && (config.fullscreen === true || (config.fullscreen === 'auto' && launchedBySteam) || process.argv.includes('--fullscreen')),
-    backgroundColor: '#07080c',
+    backgroundColor: '#282c33',
     title: 'Deckhand',
     icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
     autoHideMenuBar: true,
@@ -207,7 +246,8 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(allow.has(perm)));
   session.defaultSession.setPermissionCheckHandler((_wc, perm) => allow.has(perm));
   createWindow();
+  startPad();
 });
 
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { for (const { child } of sessions.values()) child.kill('SIGHUP'); });
+app.on('before-quit', () => { padChild?.kill(); for (const { child } of sessions.values()) child.kill('SIGHUP'); });

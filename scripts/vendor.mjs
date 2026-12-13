@@ -17,10 +17,17 @@ copy('@xterm/addon-fit/lib/addon-fit.js', 'xterm/addon-fit.js');
 copy('@xterm/addon-webgl/lib/addon-webgl.js', 'xterm/addon-webgl.js');
 copy('@xterm/addon-unicode11/lib/addon-unicode11.js', 'xterm/addon-unicode11.js');
 
-for (const font of ['inter', 'jetbrains-mono']) {
+for (const font of ['inter', 'jetbrains-mono', 'lilex']) {
   copy(`@fontsource-variable/${font}/index.css`, `fonts/${font}/index.css`);
   copy(`@fontsource-variable/${font}/files`, `fonts/${font}/files`);
   copy(`@fontsource-variable/${font}/LICENSE`, `fonts/${font}/LICENSE`);
+}
+
+for (const font of ['ibm-plex-sans']) {
+  copy(`@fontsource/${font}/index.css`, `fonts/${font}/index.css`);
+  for (const w of ['500', '600', '700']) copy(`@fontsource/${font}/${w}.css`, `fonts/${font}/${w}.css`);
+  copy(`@fontsource/${font}/files`, `fonts/${font}/files`);
+  copy(`@fontsource/${font}/LICENSE`, `fonts/${font}/LICENSE`);
 }
 
 copy('@huggingface/transformers/dist/transformers.min.js', 'transformers/transformers.min.js');

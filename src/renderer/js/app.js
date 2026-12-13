@@ -2,49 +2,56 @@
 import { Input } from './gamepad.js';
 import { sfx, setSoundEnabled } from './fx.js';
 import { Voice } from './voice.js';
-import { deckSvg, STEPS } from './tutorial.js';
+import { deckMap, STEPS } from './tutorial.js';
 
 const deck = window.deck || (await import('./mock-bridge.js')).createMockDeck();
 const $ = (id) => document.getElementById(id);
 const config = await deck.getConfig();
 setSoundEnabled(config.sounds !== false);
+const params = new URLSearchParams(location.search);
 
 const S = {
   sessions: [],
   active: -1,
   overlay: null,
+  stack: [],             // screens to return to when the current overlay closes
   focus: 0,
   wheelSel: -1,
+  ringMode: 'l2',        // 'l2' (hold L2 + left stick) | 'pad' (right trackpad)
+  rpadSince: 0,
+  rpadLock: false,
+  circ: { prev: null, t: 0, acc: 0, homeAcc: 0, tutAcc: 0, hideAt: 0 },
   selectCombo: false,
   fontSize: config.fontSize || 15,
-  comp: { listening: false, busy: false, fresh: false, purpose: 'prompt' },
+  comp: { listening: false, busy: false, fresh: false, purpose: 'prompt', target: null, key: 'R2' },
   tut: { i: 0, got: new Set(), busy: false, listening: false, voiceFailed: false },
   wheelPractice: false,
   voiceState: config.voice?.enabled ? 'idle' : 'off',
+  askFocus: 0,
+  ch: null,              // Changes view state
+  git: new Map(),        // cwd -> { at, data }
 };
 
 // ------------------------------------------------------------------ glyphs + hints
 const DPAD = '<svg viewBox="0 0 24 24"><path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7z"/></svg>';
+const GLYPH = { START: '☰', SELECT: '⧉', LPAD: 'LP', RPAD: 'RP', LP: 'LP', RP: 'RP' };
 function glyph(k) {
-  if (k === 'A' || k === 'B' || k === 'X' || k === 'Y') return `<span class="g g-${k.toLowerCase()}">${k}</span>`;
-  if (k === 'L1' || k === 'R1') return `<span class="g g-pill">${k}</span>`;
-  if (k === 'L2' || k === 'R2') return `<span class="g g-trig">${k}</span>`;
-  if (k === 'LS' || k === 'RS') return `<span class="g g-stick">${k[0]}</span>`;
-  if (k === 'L3' || k === 'R3') return `<span class="g g-stick">${k}</span>`;
-  if (k === 'DPAD') return `<span class="g g-dpad">${DPAD}</span>`;
-  if (k === 'START') return '<span class="g g-sys">☰</span>';
-  if (k === 'SELECT') return '<span class="g g-sys">⧉</span>';
-  return `<span class="g">${k}</span>`;
+  if (k === 'A' || k === 'B' || k === 'X' || k === 'Y') return `<span class="k round">${k}</span>`;
+  if (k === 'DPAD') return `<span class="k">${DPAD}</span>`;
+  return `<span class="k">${GLYPH[k] || k}</span>`;
 }
 const hint = (keys, label, btn) =>
   `<span class="hint" ${btn ? `data-btn="${btn}"` : ''}>${[].concat(keys).map(glyph).join('')}${label}</span>`;
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const tilde = (p) => String(p || '').replace(/^\/home\/[^/]+|^\/var\/home\/[^/]+/, '~');
 
 // ------------------------------------------------------------------ terminal theme
+// Zed "One Dark" terminal colours (black lifted a little so it stays visible on the background).
 const THEME = {
-  background: '#10131c', foreground: '#e6e8ef', cursor: '#f08a5d', cursorAccent: '#10131c',
-  selectionBackground: 'rgba(240,138,93,0.30)',
-  black: '#1c2030', red: '#ff6f7d', green: '#5ee0a0', yellow: '#ffc25c', blue: '#6cb4ff', magenta: '#c49bff', cyan: '#5fd7e0', white: '#d8dce8',
-  brightBlack: '#5b6175', brightRed: '#ff8f9a', brightGreen: '#86f0bd', brightYellow: '#ffd68a', brightBlue: '#94c8ff', brightMagenta: '#d8bcff', brightCyan: '#8be8ef', brightWhite: '#ffffff',
+  background: '#282c34', foreground: '#abb2bf', cursor: '#74ade8', cursorAccent: '#282c34',
+  selectionBackground: '#74ade83d',
+  black: '#3f4451', red: '#e06c75', green: '#98c379', yellow: '#e5c07b', blue: '#61afef', magenta: '#c678dd', cyan: '#56b6c2', white: '#abb2bf',
+  brightBlack: '#636d83', brightRed: '#ea858b', brightGreen: '#aad581', brightYellow: '#ffd885', brightBlue: '#85c1ff', brightMagenta: '#d398eb', brightCyan: '#6ed5de', brightWhite: '#fafafa',
 };
 
 // ------------------------------------------------------------------ sessions
@@ -57,24 +64,25 @@ function arrowSeq(s, dir) {
   return (app ? '\x1bO' : '\x1b[') + ARROWS[dir];
 }
 
-async function openSession({ cwd, kind = 'claude' } = {}) {
+async function openSession({ cwd, kind = 'claude', prompt } = {}) {
   const pane = document.createElement('div');
   pane.className = 'term-pane';
   const host = document.createElement('div');
   host.className = 'term-host';
   pane.append(host);
   $('terms').append(pane);
+  document.body.classList.remove('no-tabs');
 
   const term = new Terminal({
-    fontFamily: '"JetBrains Mono Variable", "JetBrains Mono", monospace',
+    fontFamily: '"Lilex Variable", Lilex, "JetBrains Mono", monospace',
     fontSize: S.fontSize,
-    lineHeight: 1.18,
+    lineHeight: 1.2,
     letterSpacing: 0,
     cursorBlink: true,
     cursorStyle: 'bar',
     allowProposedApi: true,
     scrollback: 20000,
-    smoothScrollDuration: 90,
+    smoothScrollDuration: 60,
     theme: THEME,
   });
   const fit = new FitAddon.FitAddon();
@@ -94,13 +102,14 @@ async function openSession({ cwd, kind = 'claude' } = {}) {
   if (!res || res.error) {
     term.dispose();
     pane.remove();
-    toast(res?.error === 'claude-not-found' ? `Claude Code not found (${res.command}). Open a Shell to install it.` : 'Could not start the session', true);
+    if (!S.sessions.length) document.body.classList.add('no-tabs');
+    toast(res?.error === 'claude-not-found' ? `Claude Code not found (${res.command}). Open a shell from Home to install it.` : 'Could not start the session', true);
     return null;
   }
-  const s = { id: res.id, name: kind === 'shell' ? `shell · ${res.name}` : res.name, cwd: res.cwd, kind, term, fit, pane, status: 'idle', scanTimer: 0, scroll: 0 };
+  const s = { id: res.id, name: kind === 'shell' ? `shell · ${res.name}` : res.name, cwd: res.cwd, kind, term, fit, pane, status: 'idle', scanTimer: 0, scroll: 0, lastPrompt: '', pending: prompt || '', pendingTimer: 0, ask: null };
   term.onData((d) => deck.write(s.id, d));
   term.onResize(({ cols, rows }) => deck.resize(s.id, cols, rows));
-  term.onBell(() => { if (S.sessions[S.active] !== s) toast(`${s.name} wants your attention`); pad.rumble(0.5, 0.7, 160); sfx('ask'); });
+  term.onBell(() => { if (active() !== s) toast(`${s.name} wants your attention`); pad.rumble(0.5, 0.7, 160); sfx('ask'); });
   S.sessions.push(s);
   activate(S.sessions.length - 1);
   return s;
@@ -108,62 +117,114 @@ async function openSession({ cwd, kind = 'claude' } = {}) {
 
 function byId(id) { return S.sessions.find((s) => s.id === id); }
 
+// Goes to the Claude session for a folder, starting one if needed. prompt: sent once ready.
+async function goSession(cwd, prompt) {
+  const i = S.sessions.findIndex((s) => s.cwd === cwd && s.kind === 'claude' && s.status !== 'exited');
+  closeOverlay(true);
+  if (i >= 0) { activate(i); if (prompt) sendText(prompt); return; }
+  await openSession({ cwd, prompt });
+}
+
 deck.onData((id, bytes) => {
   const s = byId(id);
   if (!s) return;
   s.term.write(bytes);
   clearTimeout(s.scanTimer);
   s.scanTimer = setTimeout(() => scan(s), 140);
+  if (s.pending) {
+    // A new Claude session: send the queued prompt once its startup output has settled.
+    clearTimeout(s.pendingTimer);
+    s.pendingTimer = setTimeout(() => { const p = s.pending; s.pending = ''; if (p) sendText(p, true, s); }, 1500);
+  }
 });
 
 deck.onExit((id, code) => {
   const s = byId(id);
   if (!s) return;
   s.status = 'exited';
-  s.term.write(`\r\n\x1b[38;5;245m── session ended (code ${code ?? '?'}) · press START for home, or B to close ──\x1b[0m\r\n`);
+  s.ask = null;
+  s.term.write(`\r\n\x1b[38;5;245m── session ended (code ${code ?? '?'}) · ☰ for home, B to close ──\x1b[0m\r\n`);
   renderTabs();
-  updateAsk();
+  renderAsk();
 });
 
-// Heuristics over the visible screen. They only change hints, sounds and rumble;
+// Heuristics over the visible screen. They only change hints, cards, sounds and rumble;
 // every button still sends the same keys, so a missed match never blocks you.
-const ASK_RE = /(Do you want|Do you trust|Would you like)[^\n]*\?/;
-const OPTION_RE = /\b1\.\s+Yes/;
 const WORKING_RE = /esc to interrupt/i;
-function scan(s) {
-  if (s.status === 'exited') return;
+const OPTION_LINE = /^\s*[│|]?\s*([❯›>])?\s*(\d+)[.)]\s+(.*\S)\s*[│|]?\s*$/;
+
+function screenLines(s, n = 40) {
   const b = s.term.buffer.active;
   const end = b.baseY + s.term.rows;
-  let text = '';
-  for (let i = Math.max(0, end - 32); i < end; i++) text += (b.getLine(i)?.translateToString(true) ?? '') + '\n';
-  const next = ASK_RE.test(text) && OPTION_RE.test(text) ? 'asking' : WORKING_RE.test(text) ? 'working' : 'idle';
-  const prev = s.status;
-  if (next === prev) return;
-  s.status = next;
-  if (next === 'asking') {
-    sfx('ask');
-    if (config.rumble !== false) pad.rumble(0.55, 0.8, 200);
-    if (active() !== s) toast(`${s.name}: Claude is asking for permission`);
-  } else if (prev === 'working' && next === 'idle') {
-    sfx('done');
-    if (config.rumble !== false) pad.rumble(0.25, 0.5, 110);
-    if (active() !== s) toast(`${s.name}: Claude finished`);
+  const out = [];
+  for (let i = Math.max(0, end - n); i < end; i++) out.push(b.getLine(i)?.translateToString(true) ?? '');
+  return out;
+}
+
+// Finds Claude Code's select prompt: a question line, then numbered options, one marked ❯.
+function parseAsk(lines) {
+  let opts = [], cursor = -1, qi = -1;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = OPTION_LINE.exec(lines[i]);
+    if (m) {
+      opts.unshift({ n: +m[2], label: m[3].replace(/\s+[│|]$/, '').trim() });
+      if (m[1]) cursor = +m[2];
+      continue;
+    }
+    if (opts.length && /\S/.test(lines[i])) {
+      if (/\?\s*[│|]?\s*$/.test(lines[i])) { qi = i; break; }
+      if (opts.length) { opts = []; cursor = -1; } // numbered text that isn't a prompt
+    }
   }
-  s.pane.classList.toggle('working', next === 'working');
-  s.pane.classList.toggle('asking', next === 'asking');
-  renderTabs();
-  updateAsk();
+  if (qi < 0 || opts.length < 2 || cursor < 0 || opts[0].n !== 1) return null;
+  const clean = (t) => t.replace(/[│╭╮╰╯─●⏺]/g, '').trim();
+  // Prefer the tool line above the question ("Update(src/x.ts)", "Bash command"…).
+  let what = '';
+  for (let i = qi - 1; i >= Math.max(0, qi - 24); i--) {
+    const t = clean(lines[i]);
+    if (/^(Bash|Edit|Write|Update|Create|Read|Fetch|Web|Delete|Run|MCP|Search|Grep|Glob|Task)\b/i.test(t) && t.length < 100) { what = t; break; }
+  }
+  return { question: clean(lines[qi]), options: opts, cursor, what };
+}
+
+function scan(s) {
+  if (s.status === 'exited') return;
+  const lines = screenLines(s);
+  const ask = parseAsk(lines);
+  const text = lines.join('\n');
+  const next = ask ? 'asking' : WORKING_RE.test(text) ? 'working' : 'idle';
+  const prev = s.status;
+  const askChanged = JSON.stringify(ask) !== JSON.stringify(s.ask);
+  s.ask = ask;
+  if (askChanged && ask) S.askFocus = ask.options.findIndex((o) => o.n === ask.cursor);
+  if (next !== prev) {
+    s.status = next;
+    if (next === 'asking') {
+      sfx('ask');
+      if (config.rumble !== false) pad.rumble(0.55, 0.8, 200);
+      if (active() !== s) toast(`${s.name}: Claude is asking for permission`);
+    } else if (prev === 'working' && next === 'idle') {
+      sfx('done');
+      if (config.rumble !== false) pad.rumble(0.25, 0.5, 110);
+      if (active() !== s) toast(`${s.name}: Claude finished`);
+      S.git.delete(s.cwd);
+    }
+    renderTabs();
+  }
+  if (askChanged || next !== prev) renderAsk();
 }
 
 function activate(i) {
-  if (!S.sessions.length) { S.active = -1; renderTabs(); renderHud(); updateAsk(); return; }
+  if (!S.sessions.length) { S.active = -1; document.body.classList.add('no-tabs'); renderTabs(); renderHud(); renderAsk(); renderCrumb(); return; }
   S.active = (i + S.sessions.length) % S.sessions.length;
   S.sessions.forEach((s, j) => s.pane.classList.toggle('active', j === S.active));
   const s = active();
   requestAnimationFrame(() => { s.fit.fit(); if (!S.overlay) s.term.focus(); });
   renderTabs();
   renderHud();
-  updateAsk();
+  renderAsk();
+  renderCrumb();
+  gitFor(s.cwd).then(() => renderCrumb());
 }
 
 function closeSession(s) {
@@ -172,16 +233,16 @@ function closeSession(s) {
   s.pane.remove();
   const i = S.sessions.indexOf(s);
   S.sessions.splice(i, 1);
-  if (!S.sessions.length) { S.active = -1; openOverlay('home'); }
+  if (!S.sessions.length) { activate(-1); openOverlay('home'); }
   else activate(Math.min(i, S.sessions.length - 1));
 }
 
-function sendText(text, submit = true) {
-  const s = active();
-  if (!s || s.status === 'exited') { toast('No running session. Press START to open one.', true); return false; }
+function sendText(text, submit = true, s = active()) {
+  if (!s || s.status === 'exited') { toast('No running session. Press ☰ to open one.', true); return false; }
   // Bracketed paste keeps multi-line text together; Enter goes separately so it submits.
   deck.write(s.id, `\x1b[200~${text}\x1b[201~`);
   if (submit) setTimeout(() => deck.write(s.id, KEYS.ENTER), 90);
+  s.lastPrompt = text;
   return true;
 }
 
@@ -193,27 +254,51 @@ function setFont(delta) {
 
 new ResizeObserver(() => S.sessions.forEach((s) => s.fit.fit())).observe($('terms'));
 
-// ------------------------------------------------------------------ top bar
+// ------------------------------------------------------------------ git (cached briefly)
+async function gitFor(cwd, maxAge = 4000) {
+  const c = S.git.get(cwd);
+  if (c && performance.now() - c.at < maxAge) return c.data;
+  const data = deck.gitSummary ? await deck.gitSummary(cwd).catch(() => null) : null;
+  S.git.set(cwd, { at: performance.now(), data });
+  return data;
+}
+
+// ------------------------------------------------------------------ chrome
 function renderTabs() {
-  $('tabs').innerHTML = S.sessions.length
-    ? (S.sessions.length > 1 ? hint('L1', '') : '') +
-      S.sessions.map((s, i) => `<div class="tab ${s.status} ${i === S.active ? 'active' : ''}" data-tab="${i}"><span class="dot"></span>${esc(s.name)}</div>`).join('') +
-      (S.sessions.length > 1 ? hint('R1', '') : '')
-    : '';
+  const n = S.sessions.length;
+  $('tabs').innerHTML = S.sessions.map((s, i) => `<div class="tab ${s.status} ${i === S.active ? 'active' : ''}" data-tab="${i}"><span class="dot"></span>${esc(s.name)}</div>`).join('') +
+    (n > 1 ? `<span class="nav">${glyph('L1')}${glyph('R1')}</span>` : '');
 }
 $('tabs').addEventListener('click', (e) => {
   const t = e.target.closest('[data-tab]');
-  if (t) activate(+t.dataset.tab);
+  if (t) { closeOverlay(true); activate(+t.dataset.tab); }
 });
 
+function renderCrumb() {
+  const s = active();
+  let html = '';
+  if (S.overlay === 'home') html = 'home';
+  else if (S.overlay === 'changes' && S.ch) html = `${esc(tilde(S.ch.cwd).replace(/[^/]+$/, ''))}<b>${esc(S.ch.name)}</b> · changes`;
+  else if (S.overlay === 'help') html = 'controls';
+  else if (S.overlay === 'tutorial') html = 'tour';
+  else if (s) {
+    const g = S.git.get(s.cwd)?.data;
+    html = `${esc(tilde(s.cwd).replace(/[^/]+$/, ''))}<b>${esc(s.cwd.split('/').pop() || s.cwd)}</b>${g?.branch ? ` · ⎇ ${esc(g.branch)}` : ''}`;
+  }
+  $('crumb').innerHTML = html;
+}
+
 function renderChips() {
+  const c = $('chip-claude');
+  c.className = config.claudeFound ? 'ok' : 'bad';
+  c.textContent = config.claudeFound ? '● claude' : '● claude not found';
   const v = $('chip-voice');
   const vs = S.voiceState;
-  v.className = 'chip ' + (vs === 'ready' ? 'ok' : vs === 'error' ? 'warn' : '');
-  v.textContent = vs === 'off' ? '' : vs === 'ready' ? 'Voice ready' : vs === 'error' ? 'Voice error' : vs.startsWith('loading') ? `Voice ${vs.slice(8)}%` : 'Voice';
+  v.className = vs === 'error' ? 'warn' : '';
+  v.textContent = vs === 'off' ? 'voice: off' : vs === 'ready' ? 'voice: ready' : vs === 'error' ? 'voice: error' : vs.startsWith('loading') ? `voice: ${vs.slice(8)}%` : 'voice';
   const p = $('chip-pad');
-  p.className = 'chip ' + (pad.connected ? 'ok' : 'warn');
-  p.textContent = pad.connected ? 'Controller' : 'No controller';
+  p.className = pad.source === 'none' ? 'warn' : '';
+  p.textContent = `pad: ${pad.source === 'direct' ? 'direct' : pad.source === 'gamepad' ? 'gamepad' : 'none'}`;
 }
 
 function tickClock() {
@@ -226,40 +311,48 @@ navigator.getBattery?.().then((b) => {
     const el = $('chip-battery');
     el.hidden = false;
     el.textContent = `${b.charging ? '⚡' : ''}${Math.round(b.level * 100)}%`;
-    el.className = 'chip ' + (b.level < 0.2 && !b.charging ? 'warn' : '');
+    el.className = b.level < 0.2 && !b.charging ? 'warn' : '';
   };
   b.addEventListener('levelchange', draw);
   b.addEventListener('chargingchange', draw);
   draw();
 }).catch(() => {});
 
-// ------------------------------------------------------------------ HUD
+// ------------------------------------------------------------------ status bar (button hints)
 function renderHud() {
   const s = active();
   let left = '';
   let hints = [];
   switch (S.overlay) {
-    case 'home':
-      hints = [hint('A', 'Open', 'A'), hint('X', 'Shell here', 'X'), hint('Y', 'Refresh', 'Y'), S.sessions.length ? hint('B', 'Back', 'B') : '', hint('SELECT', 'Controls', 'SELECT')];
-      left = config.configPath ? `config: ${config.configPath}` : '';
+    case 'home': {
+      const it = homeItems()[S.focus];
+      left = `${S.sessions.length} session${S.sessions.length === 1 ? '' : 's'} · ${projects.length} projects`;
+      hints = [hint('DPAD', 'move'), hint('A', 'open', 'A'), it?.cwd ? hint('Y', 'changes', 'Y') : '', it?.cwd ? hint('X', 'shell here', 'X') : '', hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : ''];
+      break;
+    }
+    case 'changes':
+      left = S.ch?.files.length ? `${S.ch.i + 1} of ${S.ch.files.length} files` : '';
+      hints = [hint('LP', 'scroll'), hint(['L1', 'R1'], 'file'), hint('R2', 'ask about this', 'R2'), hint('Y', 'ask to commit', 'Y'), hint('X', 'revert file', 'X'), hint('B', 'back', 'B')];
       break;
     case 'wheel':
-      hints = [hint(['LS', 'DPAD'], 'Aim'), hint('L2', 'Release to send')];
+      hints = S.ringMode === 'pad' ? [hint('RP', 'slide to pick · click to send · lift to cancel')] : [hint('LS', 'aim'), hint('L2', 'release to send')];
       break;
     case 'composer':
-      hints = [hint('R2', 'Hold to talk'), hint('A', 'Send', 'A'), hint('X', 'Clear', 'X'), hint('Y', 'Keyboard', 'Y'), hint('B', 'Cancel', 'B')];
+      hints = [hint(S.comp.key, 'hold to talk', 'R2'), hint('A', 'send', 'A'), hint('X', 'clear', 'X'), hint('Y', 'keyboard', 'Y'), hint('B', 'cancel', 'B')];
       break;
     case 'help':
-      hints = [hint('Y', 'Replay tutorial', 'Y'), hint('B', 'Close', 'B')];
+      left = 'Deckhand reads the Deck’s controller directly: any Steam layout works';
+      hints = [hint('Y', 'replay tour', 'Y'), hint('B', 'close', 'B')];
       break;
     case 'tutorial':
-      hints = [hint('L1', 'Back', 'L1'), hint('R1', 'Skip step', 'R1'), hint('START', 'Skip to end', 'START')];
+      hints = [hint('L1', 'back', 'L1'), hint('R1', 'skip step', 'R1'), hint('START', 'skip to end', 'START')];
       break;
     default:
-      left = s ? s.cwd : '';
-      hints = s
-        ? [hint('DPAD', 'Move'), hint('A', 'Enter', 'A'), hint('B', 'Esc', 'B'), hint('X', 'Commands', 'X'), hint('Y', 'Mode', 'Y'), hint('L2', 'Quick', 'L2'), hint('R2', 'Talk', 'R2'), hint('START', 'Home', 'START')]
-        : [hint('START', 'Home', 'START')];
+      left = s ? (s.status === 'asking' ? '● waiting for you' : s.status === 'working' ? 'claude is working' : s.status === 'exited' ? 'session ended' : 'ready') : '';
+      if (s && s.status === 'asking' && s.ask) hints = [hint('DPAD', 'choose'), hint('A', 'confirm', 'A'), hint('Y', 'always', 'Y'), hint('B', 'no', 'B'), hint('R2', 'say instead', 'R2')];
+      else hints = s
+        ? [hint('A', 'enter', 'A'), hint('B', 'esc', 'B'), hint('X', '/', 'X'), hint('Y', 'mode', 'Y'), hint('LP', 'scroll'), hint('RP', 'prompts'), hint('R2', 'talk', 'R2'), hint('L5', 'changes', 'L5'), hint('START', 'home', 'START')]
+        : [hint('START', 'home', 'START')];
   }
   $('hud').innerHTML = `<span class="left">${esc(left)}</span>` + hints.join('');
 }
@@ -271,11 +364,45 @@ $('hud').addEventListener('click', (e) => {
   else setTimeout(() => onUp(b), b === 'R2' ? 3000 : 1);
 });
 
-function updateAsk() {
+// ------------------------------------------------------------------ permission card
+function renderAsk() {
   const s = active();
   const show = !!s && s.status === 'asking' && !S.overlay;
-  $('ask-banner').hidden = !show;
-  if (show) $('ask-banner').querySelector('.ask-keys').innerHTML = hint('DPAD', 'Choose') + hint('A', 'Confirm') + hint('B', 'Deny');
+  const card = $('ask');
+  card.hidden = !show;
+  renderHud();
+  if (!show) return;
+  const a = s.ask;
+  card.classList.toggle('simple', !a);
+  $('ask-what').textContent = a?.what || 'Claude is asking';
+  if (!a) return;
+  S.askFocus = Math.max(0, Math.min(a.options.length - 1, S.askFocus));
+  $('ask-q').textContent = a.question;
+  const key = (o, i) => (i === S.askFocus ? glyph('A') : o.n === 2 && a.options.length >= 3 ? glyph('Y') : i === a.options.length - 1 ? glyph('B') : '');
+  $('ask-opts').innerHTML = a.options.map((o, i) =>
+    `<div class="opt ${i === S.askFocus ? 'focus' : ''}" data-i="${i}"><span class="num">${o.n}</span>${esc(o.label)}<span class="end">${key(o, i)}</span></div>`).join('');
+  $('ask-keys').innerHTML = `${hint('DPAD', 'move')}${hint('A', 'pick')}`;
+}
+$('ask-opts').addEventListener('click', (e) => {
+  const o = e.target.closest('.opt');
+  if (o) { S.askFocus = +o.dataset.i; answerAsk(); }
+});
+
+// Moves Claude's own cursor to the chosen option and confirms, exactly as the arrows would.
+function answerAsk(index = S.askFocus) {
+  const s = active();
+  const a = s?.ask;
+  if (!a) return false;
+  const target = a.options[index];
+  if (!target) return false;
+  const from = a.options.findIndex((o) => o.n === a.cursor);
+  const dir = index > from ? 'DOWN' : 'UP';
+  for (let i = 0; i < Math.abs(index - from); i++) deck.write(s.id, arrowSeq(s, dir));
+  setTimeout(() => deck.write(s.id, KEYS.ENTER), 60);
+  sfx('select');
+  s.ask = null;
+  $('ask').hidden = true;
+  return true;
 }
 
 // ------------------------------------------------------------------ toast
@@ -287,13 +414,16 @@ function toast(msg, error = false) {
   t.hidden = false;
   if (error) sfx('error');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
 }
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ------------------------------------------------------------------ overlays
+const RETURNABLE = new Set(['home', 'changes', 'help']);
 function openOverlay(name) {
-  if (S.overlay && S.overlay !== name) $(S.overlay).hidden = true;
+  if (S.overlay && S.overlay !== name) {
+    $(S.overlay).hidden = true;
+    if (RETURNABLE.has(S.overlay)) S.stack = [...S.stack, S.overlay].slice(-6);
+  }
   S.overlay = name;
   $(name).hidden = false;
   if (name === 'home') renderHome();
@@ -301,153 +431,306 @@ function openOverlay(name) {
   if (name === 'wheel') renderWheel();
   if (name === 'tutorial') renderTut();
   active()?.term.blur();
-  renderHud();
-  updateAsk();
+  renderAsk();
+  renderCrumb();
 }
-function closeOverlay() {
+// Returns to the previous screen; toSession: straight to the terminal.
+function closeOverlay(toSession = false) {
   if (!S.overlay) return;
-  $(S.overlay).hidden = true;
+  const from = S.overlay;
+  $(from).hidden = true;
   S.overlay = null;
+  if (toSession) S.stack = [];
+  const back = S.stack.pop();
+  if (back && back !== from) { openOverlay(back); return; }
   active()?.term.focus();
-  renderHud();
-  updateAsk();
-}
-
-// Spatial navigation over .card elements in an overlay.
-function cards() { return [...$('home').querySelectorAll('.card')]; }
-function setFocus(i) {
-  const list = cards();
-  if (!list.length) return;
-  S.focus = Math.max(0, Math.min(list.length - 1, i));
-  list.forEach((c, j) => c.classList.toggle('focus', j === S.focus));
-  list[S.focus].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-}
-function moveFocus(dir) {
-  const list = cards();
-  const cur = list[S.focus];
-  if (!cur) return setFocus(0);
-  const a = cur.getBoundingClientRect();
-  const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
-  let best = -1, bestScore = Infinity;
-  list.forEach((c, j) => {
-    if (j === S.focus) return;
-    const r = c.getBoundingClientRect();
-    const dx = r.left + r.width / 2 - ax, dy = r.top + r.height / 2 - ay;
-    const ok = dir === 'UP' ? dy < -4 : dir === 'DOWN' ? dy > 4 : dir === 'LEFT' ? dx < -4 : dx > 4;
-    if (!ok) return;
-    const along = dir === 'UP' || dir === 'DOWN' ? Math.abs(dy) : Math.abs(dx);
-    const across = dir === 'UP' || dir === 'DOWN' ? Math.abs(dx) : Math.abs(dy);
-    const score = along + across * 2.2;
-    if (score < bestScore) { bestScore = score; best = j; }
-  });
-  if (best >= 0) { setFocus(best); sfx('move'); }
+  renderAsk();
+  renderCrumb();
 }
 
 // ------------------------------------------------------------------ home
 let projects = [];
+function homeItems() {
+  const live = new Set(S.sessions.map((s) => s.cwd));
+  const items = S.sessions.map((s, i) => ({ kind: 'session', i, name: s.name, cwd: s.cwd, status: s.status, session: s }));
+  for (const p of projects) if (!live.has(p.path)) items.push({ kind: 'project', name: p.name, cwd: p.path, git: p.git, mtime: p.mtime });
+  items.push(
+    { kind: 'new', name: '+ new project', end: `say its name ${glyph('R2')}`, about: 'Hold R2 and say a name, like “space game”. Deckhand creates the folder in your projects folder and starts Claude Code in it.' },
+    { kind: 'shell', name: '› shell', about: 'A plain shell in your home folder: install or sign in to Claude Code, use git, anything else.' },
+    { kind: 'tutorial', name: '? controls tour', about: 'The two-minute tour of every control.' },
+    { kind: 'config', name: '⚙ settings file', about: `Opens ${esc(config.configPath || 'config.json')} in your text editor. Restart Deckhand after editing.` },
+    { kind: 'fullscreen', name: '⛶ toggle fullscreen' },
+    { kind: 'quit', name: '⏻ quit' },
+  );
+  return items;
+}
+
+function ago(ms) {
+  if (!ms) return '';
+  const m = (Date.now() - ms) / 60000;
+  return m < 60 ? `${Math.max(1, Math.round(m))}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
+}
+
 async function renderHome(refresh = true) {
   if (refresh) projects = await deck.listProjects();
-  const live = new Map(S.sessions.map((s, i) => [s.cwd, i]));
-  $('setup-card').hidden = config.claudeFound;
-  if (!config.claudeFound) {
-    $('setup-card').innerHTML = `<b>Claude Code isn't installed where Deckhand can find it.</b><br>
-      Open the <b>Shell</b> card below and run <code>curl -fsSL https://claude.ai/install.sh | bash</code>, then <code>claude</code> once to sign in.
-      Already installed elsewhere? Set <code>claudeCommand</code> in <code>${esc(config.configPath || 'config.json')}</code>.`;
-  }
-  $('sessions-title').hidden = !S.sessions.length;
-  $('sessions-grid').innerHTML = S.sessions.map((s, i) => `
-    <div class="card" data-kind="session" data-i="${i}">
-      <div class="badges"><span class="badge live">${s.status === 'exited' ? 'ended' : s.status}</span></div>
-      <div class="title">${esc(s.name)}</div><div class="meta">${esc(s.cwd)}</div>
-    </div>`).join('');
-  $('projects-grid').innerHTML = projects.length
-    ? projects.map((p, i) => `
-      <div class="card" data-kind="project" data-i="${i}">
-        <div class="badges">${live.has(p.path) ? '<span class="badge live">running</span>' : ''}${p.git ? '<span class="badge git">git</span>' : ''}</div>
-        <div class="title">${esc(p.name)}</div><div class="meta">${esc(p.path)}</div>
-      </div>`).join('')
-    : `<div class="card" data-kind="none"><div class="title">No projects found</div><div class="meta">Folders in ${esc((config.projectRoots || []).join(', '))} show up here</div></div>`;
-  const actions = [
-    ['new', 'New project (voice)'],
-    ['home', 'Claude in home folder'],
-    ['tutorial', 'Controls tutorial'],
-    ['shell', 'Shell'],
-    ['config', 'Settings file'],
-    ['fullscreen', 'Toggle fullscreen'],
-    ['quit', 'Quit'],
-  ];
-  $('actions-grid').innerHTML = actions.map(([k, label]) => `<div class="card action" data-kind="${k}"><div class="title">${label}</div></div>`).join('');
-  setFocus(Math.min(S.focus, cards().length - 1));
+  const items = homeItems();
+  S.focus = Math.max(0, Math.min(items.length - 1, S.focus));
+  let html = '', section = '';
+  const head = (t) => { if (t !== section) { section = t; html += `<div class="sect">${t}</div>`; } };
+  items.forEach((it, i) => {
+    head(it.kind === 'session' ? 'Sessions' : it.kind === 'project' ? 'Projects' : 'Actions');
+    const status = it.kind === 'session' ? `<span class="badge ${it.status === 'asking' ? 'y' : it.status === 'working' ? 'b' : 'g'}">${it.status === 'asking' ? 'needs you' : it.status === 'exited' ? 'ended' : it.status === 'working' ? 'working' : 'ready'}</span>` : '';
+    const end = it.kind === 'project' ? ago(it.mtime) : it.end || '';
+    const dot = it.kind === 'session' ? `<span class="dotc ${it.status}"></span>` : it.kind === 'project' ? '<span class="dotc"></span>' : '';
+    html += `<div class="row ${i === S.focus ? 'focus' : ''}" data-i="${i}">${dot}<span class="name">${esc(it.name)}</span><span class="end">${status}${end}</span></div>`;
+  });
+  $('home-list').innerHTML = html;
+  $('home-list').querySelector('.row.focus')?.scrollIntoView({ block: 'nearest' });
+  renderHomeDetail();
+  renderHud();
 }
 
-async function activateCard(card, alt = false) {
-  if (!card) return;
-  const kind = card.dataset.kind;
-  const i = +card.dataset.i;
-  sfx('select');
-  if (kind === 'session') { closeOverlay(); activate(i); return; }
-  if (kind === 'project') {
-    const p = projects[i];
-    const existing = S.sessions.findIndex((s) => s.cwd === p.path && s.kind === (alt ? 'shell' : 'claude'));
-    closeOverlay();
-    if (existing >= 0) activate(existing);
-    else await openSession({ cwd: p.path, kind: alt ? 'shell' : 'claude' });
+async function renderHomeDetail() {
+  const it = homeItems()[S.focus];
+  const el = $('home-detail');
+  if (!it) { el.innerHTML = ''; return; }
+  if (!it.cwd) {
+    el.innerHTML = `<div class="h1">${esc(it.name.replace(/^\W+\s*/, ''))}</div><p class="empty">${it.about || ''}</p>` +
+      (!config.claudeFound && it.kind === 'shell' ? setupNote() : '') +
+      `<div class="actions"><span class="btn primary" data-act="A">${glyph('A')}open</span></div>`;
     return;
   }
-  if (kind === 'home') { closeOverlay(); await openSession({ cwd: '~' }); return; }
-  if (kind === 'new') { newProject(); return; }
-  if (kind === 'tutorial') { startTutorial(); return; }
-  if (kind === 'shell') { closeOverlay(); await openSession({ cwd: '~', kind: 'shell' }); return; }
-  if (kind === 'config') { deck.openConfig(); toast('Opened the settings file. Restart Deckhand after editing.'); return; }
-  if (kind === 'fullscreen') { deck.toggleFullscreen(); return; }
-  if (kind === 'quit') deck.quit();
+  const want = it.cwd;
+  const s = it.session;
+  const statusText = s ? (s.status === 'asking' ? 'needs you' : s.status === 'working' ? 'working' : s.status === 'exited' ? 'ended' : 'ready') : 'not running';
+  const draw = (g) => {
+    if (homeItems()[S.focus]?.cwd !== want || S.overlay !== 'home') return;
+    let files = '';
+    if (g?.git) {
+      files = g.files.length
+        ? `<div class="files"><div class="fh"><span>uncommitted · ${g.files.length} file${g.files.length === 1 ? '' : 's'}</span><span><span class="p">+${g.add}</span> <span class="m">−${g.del}</span></span></div>` +
+          g.files.slice(0, 7).map((f) => `<div class="f"><span class="${f.status === '?' ? 'Q' : f.status}">${f.status === '?' ? 'A' : f.status}</span><span class="fp">${esc(f.path)}</span><span class="n"><span class="p">+${f.add}</span> <span class="m">${f.del ? '−' + f.del : ''}</span></span></div>`).join('') +
+          (g.files.length > 7 ? `<div class="f"><span class="fp" style="color:var(--faint)">… ${g.files.length - 7} more</span></div>` : '') + '</div>'
+        : '<p class="empty">Working tree clean.</p>';
+    }
+    el.innerHTML = `
+      <div class="h1">${esc(it.cwd.split('/').pop())}<span class="dim">${statusText}</span></div>
+      <div class="path">${esc(tilde(it.cwd))}</div>
+      <div class="kv">
+        ${g?.branch ? `<div class="key">branch</div><div>⎇ ${esc(g.branch)}</div>` : ''}
+        ${s?.lastPrompt ? `<div class="key">you asked</div><div class="prose">${esc(s.lastPrompt)}</div>` : ''}
+        ${g?.lastCommit ? `<div class="key">last commit</div><div class="prose">${esc(g.lastCommit.subject)} <span style="color:var(--faint)">· ${esc(g.lastCommit.when)}</span></div>` : ''}
+        ${g && !g.git ? '<div class="key">git</div><div style="color:var(--faint)">not a git repository</div>' : ''}
+      </div>
+      ${files}
+      ${!config.claudeFound ? setupNote() : ''}
+      <div class="actions">
+        <span class="btn primary" data-act="A">${glyph('A')}${s ? 'resume' : 'start claude'}</span>
+        ${g?.git ? `<span class="btn" data-act="Y">${glyph('Y')}review changes</span>` : ''}
+        <span class="btn" data-act="X">${glyph('X')}shell here</span>
+        <span class="btn" data-act="R2">${glyph('R2')}speak</span>
+      </div>`;
+  };
+  draw(S.git.get(want)?.data);
+  draw(await gitFor(want));
 }
-$('home').addEventListener('click', (e) => {
-  const c = e.target.closest('.card');
-  if (!c) return;
-  S.focus = cards().indexOf(c);
-  activateCard(c);
+
+function setupNote() {
+  return `<div class="setup"><b>Claude Code isn’t installed where Deckhand can find it.</b><br>
+    Open <b>› shell</b> and run <code>curl -fsSL https://claude.ai/install.sh | bash</code>, then <code>claude</code> once to sign in.
+    Installed elsewhere? Set <code>claudeCommand</code> in the settings file.</div>`;
+}
+
+function setHomeFocus(i) {
+  const n = homeItems().length;
+  const next = Math.max(0, Math.min(n - 1, i));
+  if (next === S.focus) return;
+  S.focus = next;
+  sfx('move');
+  renderHome(false);
+}
+
+async function activateHome(alt = false) {
+  const it = homeItems()[S.focus];
+  if (!it) return;
+  sfx('select');
+  if (it.kind === 'session') { closeOverlay(true); activate(it.i); return; }
+  if (it.kind === 'project') {
+    const kind = alt ? 'shell' : 'claude';
+    const existing = S.sessions.findIndex((s) => s.cwd === it.cwd && s.kind === kind);
+    closeOverlay(true);
+    if (existing >= 0) activate(existing);
+    else await openSession({ cwd: it.cwd, kind });
+    return;
+  }
+  if (it.kind === 'new') { newProject(); return; }
+  if (it.kind === 'tutorial') { startTutorial(); return; }
+  if (it.kind === 'shell') { closeOverlay(true); await openSession({ cwd: '~', kind: 'shell' }); return; }
+  if (it.kind === 'config') { deck.openConfig(); toast('Opened the settings file. Restart Deckhand after editing.'); return; }
+  if (it.kind === 'fullscreen') { deck.toggleFullscreen(); return; }
+  if (it.kind === 'quit') deck.quit();
+}
+$('home-list').addEventListener('click', (e) => {
+  const r = e.target.closest('.row');
+  if (!r) return;
+  S.focus = +r.dataset.i;
+  activateHome();
+});
+$('home-detail').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]')?.dataset.act;
+  if (b === 'R2') { startTalk('R2'); setTimeout(stopTalk, 3000); } else if (b) overlayDown(b);
 });
 
-// ------------------------------------------------------------------ wheel
+// ------------------------------------------------------------------ changes (git diff review)
+async function openChanges(cwd) {
+  if (!cwd) return;
+  if (!deck.gitSummary) { toast('Changes are not available in this build', true); return; }
+  S.ch = { cwd, name: cwd.split('/').pop() || cwd, files: [], i: 0, confirm: 0, scroll: 0 };
+  openOverlay('changes');
+  $('ch-list').innerHTML = '<div class="sect">loading…</div>';
+  $('ch-body').innerHTML = '';
+  const g = await gitFor(cwd, 0);
+  if (!S.ch || S.ch.cwd !== cwd) return;
+  if (!g?.git) { $('ch-title').textContent = 'Not a git repository'; $('ch-list').innerHTML = ''; $('ch-dh').textContent = tilde(cwd); renderHud(); return; }
+  S.ch.files = g.files;
+  $('ch-title').textContent = `Uncommitted · ${g.files.length}`;
+  renderChanges();
+  loadDiff();
+}
+
+function renderChanges() {
+  const c = S.ch;
+  $('ch-list').innerHTML = c.files.length
+    ? c.files.map((f, i) => {
+        const dir = f.path.includes('/') ? f.path.replace(/\/[^/]+$/, '') : '';
+        return `<div class="row ${i === c.i ? 'focus' : ''}" data-i="${i}"><span class="${f.status === '?' ? 'Q' : f.status}">${f.status === '?' ? 'A' : f.status}</span><span class="name">${esc(f.path.split('/').pop())}</span><span class="dir">${esc(dir)}</span><span class="end"><span class="p">+${f.add}</span>${f.del ? ` <span class="m">−${f.del}</span>` : ''}</span></div>`;
+      }).join('')
+    : '<p class="empty" style="padding:0 18px">Working tree clean: nothing to review.</p>';
+  $('ch-list').querySelector('.row.focus')?.scrollIntoView({ block: 'nearest' });
+  renderHud();
+}
+$('ch-list').addEventListener('click', (e) => {
+  const r = e.target.closest('.row');
+  if (r) { S.ch.i = +r.dataset.i; renderChanges(); loadDiff(); }
+});
+
+function diffHtml(text) {
+  let o = 0, n = 0;
+  const row = (cls, no, t) => `<div class="dl ${cls}"><span class="no">${no}</span><span class="gut"></span><span class="tx">${t || ' '}</span></div>`;
+  return text.split('\n').slice(0, 6000).map((line) => {
+    const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (m) { o = +m[1]; n = +m[2]; return `<div class="dl hunk">${esc(line)}</div>`; }
+    if (line.startsWith('\\')) return '';
+    const t = esc(line.slice(1)).replace(/\t/g, '    ');
+    if (line[0] === '+') return row('add', n++, t);
+    if (line[0] === '-') return row('del', o++, t);
+    o++;
+    return row('', n++, t);
+  }).join('');
+}
+
+async function loadDiff() {
+  const c = S.ch;
+  const f = c?.files[c.i];
+  if (!f) { $('ch-dh').innerHTML = ''; $('ch-body').innerHTML = ''; return; }
+  $('ch-dh').innerHTML = `${esc(f.path)} <span class="dim">${f.status === '?' ? 'new file' : f.status === 'D' ? 'deleted' : 'modified'} · +${f.add} −${f.del}</span>`;
+  const want = `${c.cwd}\0${f.path}`;
+  const d = await deck.gitDiff(c.cwd, f.path, f.status);
+  if (!S.ch || `${S.ch.cwd}\0${S.ch.files[S.ch.i]?.path}` !== want) return;
+  const body = $('ch-body');
+  body.innerHTML = d?.error ? `<p class="empty" style="padding:0 18px">${esc(d.error)}</p>` : (d.note ? `<p class="empty" style="padding:0 18px">${esc(d.note)}</p>` : '') + diffHtml(d.text || '');
+  body.scrollTop = 0;
+}
+
+function changesFile(delta) {
+  const c = S.ch;
+  if (!c?.files.length) return;
+  const i = Math.max(0, Math.min(c.files.length - 1, c.i + delta));
+  if (i === c.i) return;
+  c.i = i;
+  c.confirm = 0;
+  sfx('move');
+  renderChanges();
+  loadDiff();
+}
+
+async function revertCurrent() {
+  const c = S.ch;
+  const f = c?.files[c.i];
+  if (!f) return;
+  if (f.status === '?' || f.status === 'A') { toast('New files aren’t deleted from Deckhand. Hold R2 and ask Claude to remove it.', true); return; }
+  if (performance.now() - c.confirm > 4000) { c.confirm = performance.now(); toast(`Press X again to discard your changes to ${f.path}. This can’t be undone.`, true); return; }
+  c.confirm = 0;
+  const r = await deck.gitRevert(c.cwd, f.path, f.status);
+  if (r?.error) { toast(r.error, true); return; }
+  toast(`Reverted ${f.path}`);
+  S.git.delete(c.cwd);
+  openChanges(c.cwd);
+}
+
+// ------------------------------------------------------------------ prompt ring
 const prompts = (config.quickPrompts || []).slice(0, 8);
 function renderWheel() {
-  const ring = $('wheel-ring');
-  ring.querySelectorAll('.wheel-item').forEach((n) => n.remove());
-  const n = prompts.length;
-  prompts.forEach((p, i) => {
-    const a = (i / n) * Math.PI * 2;
-    const el = document.createElement('div');
-    el.className = 'wheel-item';
-    el.dataset.i = i;
-    el.textContent = p.label;
-    el.style.left = `${50 + 38 * Math.sin(a)}%`;
-    el.style.top = `${50 - 38 * Math.cos(a)}%`;
-    el.addEventListener('mouseenter', () => setWheel(i));
-    el.addEventListener('click', () => { setWheel(i); fireWheel(); });
-    ring.append(el);
+  const n = prompts.length, W = 480, C = W / 2, R1 = 232, R0 = 98;
+  const p = (r, a) => `${(C + r * Math.sin(a)).toFixed(1)} ${(C - r * Math.cos(a)).toFixed(1)}`;
+  let svg = '';
+  prompts.forEach((_, i) => {
+    const a0 = ((i - 0.5) / n) * 2 * Math.PI + 0.012, a1 = ((i + 0.5) / n) * 2 * Math.PI - 0.012;
+    svg += `<path class="slice" data-i="${i}" d="M${p(R0, a0)} L${p(R1, a0)} A${R1} ${R1} 0 0 1 ${p(R1, a1)} L${p(R0, a1)} A${R0} ${R0} 0 0 0 ${p(R0, a0)} Z"/>`;
   });
+  svg += `<circle class="hub" cx="${C}" cy="${C}" r="${R0 - 6}"/><circle class="finger" id="ring-finger" r="9" cx="${C}" cy="${C}" opacity="0"/>`;
+  $('ring-svg').innerHTML = svg;
+  $('ring-labels').innerHTML = prompts.map((q, i) => {
+    const a = (i / n) * 2 * Math.PI, r = (R0 + R1) / 2;
+    return `<div data-i="${i}" style="left:${C + r * Math.sin(a)}px;top:${C - r * Math.cos(a)}px">${esc(q.label)}<small>${esc(q.text)}</small></div>`;
+  }).join('');
+  $('ring-tag').textContent = S.ringMode === 'pad' ? 'RIGHT TRACKPAD · slide to a prompt · click the pad to send · lift to cancel' : 'HOLD L2 · tilt the left stick · release L2 to send';
+  S.wheelSel = -2;
   setWheel(-1);
+  renderHud();
 }
+$('ring-labels').addEventListener('click', (e) => {
+  const d = e.target.closest('[data-i]');
+  if (d) { setWheel(+d.dataset.i); fireWheel(); }
+});
 function setWheel(i) {
   if (i === S.wheelSel) return;
   S.wheelSel = i;
-  $('wheel-ring').querySelectorAll('.wheel-item').forEach((el) => el.classList.toggle('sel', +el.dataset.i === i));
-  $('wheel-label').textContent = i >= 0 ? prompts[i].label : 'Quick prompts';
-  $('wheel-preview').textContent = i >= 0 ? prompts[i].text : 'Tilt the left stick, release L2 to send';
+  document.querySelectorAll('#ring-svg .slice, #ring-labels > div').forEach((el) => el.classList.toggle('sel', +el.dataset.i === i));
+  $('wheel-label').textContent = i >= 0 ? prompts[i].label : 'prompts';
+  $('wheel-preview').textContent = i >= 0 ? prompts[i].text : '';
   if (i >= 0) { sfx('move'); pad.rumble(0, 0.25, 25); }
+}
+function moveFinger(x, y) {
+  const f = $('ring-finger');
+  if (!f) return;
+  f.setAttribute('cx', 240 + x * 200);
+  f.setAttribute('cy', 240 + y * 200);
+  f.setAttribute('opacity', '0.9');
 }
 function fireWheel() {
   const p = prompts[S.wheelSel];
   if (S.wheelPractice) {
     S.wheelPractice = false;
+    S.overlay = null; $('wheel').hidden = true;
     openOverlay('tutorial');
-    if (p) { S.tut.got.add('WHEEL'); markHit('L2'); tutDone(`Picked “${esc(p.label)}”`); }
-    else tutStatus('warn', 'Tilt the left stick toward a prompt before letting go of L2.');
+    if (p) { markHit(S.ringMode === 'pad' ? 'RPAD' : 'L2'); tutDone(`Picked “${esc(p.label)}”`); }
+    else tutStatus('warn', 'Slide (or tilt the left stick) toward a prompt before sending.');
     return;
   }
   closeOverlay();
   if (p && sendText(p.text)) { sfx('select'); toast(`Sent: ${p.label}`); }
+}
+function cancelWheel() {
+  setWheel(-1);
+  sfx('back');
+  if (S.wheelPractice) { S.wheelPractice = false; S.overlay = null; $('wheel').hidden = true; openOverlay('tutorial'); } else closeOverlay();
+}
+function openRing(mode) {
+  S.ringMode = mode;
+  if (S.overlay === 'tutorial') S.wheelPractice = true;
+  openOverlay('wheel');
+  sfx('open');
 }
 
 // ------------------------------------------------------------------ voice composer
@@ -464,36 +747,45 @@ const voice = config.voice?.enabled
         }
       },
       onLevel: (lvl) => {
-        $('mic').style.setProperty('--lvl', lvl.toFixed(2));
-        $('tut-status').style.setProperty('--lvl', lvl.toFixed(2));
         levelHistory.push(lvl);
         levelHistory.shift();
-        bars.forEach((b, i) => { b.style.height = `${4 + levelHistory[i] * 30}px`; });
+        bars.forEach((b, i) => { b.style.height = `${3 + levelHistory[i] * 19}px`; });
+        $('tut-status').style.setProperty('--lvl', lvl.toFixed(2));
       },
     })
   : null;
-const levelHistory = new Array(48).fill(0);
+const levelHistory = new Array(28).fill(0);
 $('levels').innerHTML = '<i></i>'.repeat(levelHistory.length);
 const bars = [...$('levels').children];
 
-function renderComposerKeys() {
-  $('composer-keys').innerHTML = [hint('R2', 'Hold to talk', 'R2'), hint('A', 'Send', 'A'), hint('X', 'Clear', 'X'), hint('Y', 'Keyboard', 'Y'), hint('B', 'Cancel', 'B')].join('');
-}
-renderComposerKeys();
 $('composer-keys').addEventListener('click', (e) => {
   const b = e.target.closest('[data-btn]')?.dataset.btn;
-  if (b) { composerDown(b); }
+  if (b) composerDown(b);
 });
+function renderComposerKeys() {
+  const target = S.comp.purpose === 'about' && S.comp.target ? `<span style="margin-left:auto;color:var(--faint)">about ${esc(S.comp.target.file)}</span>` : '';
+  $('composer-keys').innerHTML = [hint(S.comp.key, 'hold to talk', 'R2'), hint('A', 'send', 'A'), hint('X', 'clear', 'X'), hint('Y', 'keyboard', 'Y'), hint('B', 'cancel', 'B')].join('') + target;
+}
 
-async function startTalk() {
+// key: the button being held (R2 or R4), so its release ends the recording.
+async function startTalk(key = 'R2') {
   if (!voice) { toast('Voice is turned off in settings', true); return; }
   if (S.comp.listening) return;
+  S.comp.key = key;
   S.comp.fresh = S.overlay !== 'composer';
-  if (S.comp.fresh) { S.comp.purpose = 'prompt'; openOverlay('composer'); }
+  if (S.comp.fresh) {
+    if (S.overlay === 'changes' && S.ch?.files[S.ch.i]) { S.comp.purpose = 'about'; S.comp.target = { cwd: S.ch.cwd, file: S.ch.files[S.ch.i].path }; }
+    else if (S.overlay === 'home' && homeItems()[S.focus]?.kind === 'new') { S.comp.purpose = 'project'; S.comp.target = null; }
+    else if (S.overlay === 'home' && homeItems()[S.focus]?.cwd) { S.comp.purpose = 'to'; S.comp.target = { cwd: homeItems()[S.focus].cwd }; }
+    else { S.comp.purpose = 'prompt'; S.comp.target = null; }
+    $('composer-text').value = '';
+    openOverlay('composer');
+  }
+  renderComposerKeys();
   S.comp.listening = true;
   $('composer').classList.add('listening');
-  $('composer-title').textContent = 'Listening…';
-  $('composer-sub').textContent = 'Release R2 when you’re done';
+  $('composer-title').textContent = S.comp.purpose === 'project' ? 'Say the project’s name…' : 'Listening…';
+  $('composer-sub').textContent = `release ${key} when you’re done`;
   sfx('micOn');
   pad.rumble(0.15, 0.3, 50);
   try {
@@ -514,14 +806,14 @@ async function stopTalk() {
   $('composer').classList.remove('listening');
   sfx('micOff');
   $('composer-title').textContent = S.voiceState.startsWith('loading') ? `Getting voice ready… ${S.voiceState.slice(8)}%` : 'Transcribing…';
-  $('composer-sub').textContent = 'Runs on your Deck. Audio never leaves it.';
+  $('composer-sub').textContent = 'whisper on this Deck · nothing is sent until you press A';
   try {
     const text = await voice.stop();
     const box = $('composer-text');
     if (text) box.value = (box.value.trim() ? box.value.trim() + ' ' : '') + text;
     const project = S.comp.purpose === 'project';
     $('composer-title').textContent = !box.value.trim() ? 'Didn’t catch that' : project ? 'Create this project?' : 'Ready to send';
-    $('composer-sub').textContent = !box.value.trim() ? 'Hold R2 and try again' : project ? 'A creates the folder and starts Claude in it' : 'A to send · hold R2 to add more';
+    $('composer-sub').textContent = !box.value.trim() ? `hold ${S.comp.key} and try again` : project ? 'A creates the folder and starts Claude in it' : `A sends · hold ${S.comp.key} to add more`;
     if (text && config.voice.autoSend && S.comp.fresh && !project) composerDown('A');
   } catch (err) {
     $('composer-title').textContent = 'Voice error';
@@ -537,9 +829,12 @@ function composerDown(b) {
     if (S.comp.busy || S.comp.listening) return;
     const text = box.value.trim();
     if (!text) { toast('Nothing to send yet'); return; }
-    closeOverlay();
     box.value = '';
-    if (S.comp.purpose === 'project') { createProject(text); return; }
+    const { purpose, target } = S.comp;
+    if (purpose === 'project') { closeOverlay(true); createProject(text); return; }
+    if (purpose === 'about') { goSession(target.cwd, `About ${target.file}: ${text}`); sfx('select'); return; }
+    if (purpose === 'to') { goSession(target.cwd, text); sfx('select'); return; }
+    closeOverlay();
     if (sendText(text)) sfx('select');
     else box.value = text;
   } else if (b === 'B') {
@@ -550,7 +845,7 @@ function composerDown(b) {
   } else if (b === 'X') {
     box.value = '';
     $('composer-title').textContent = 'Cleared';
-    $('composer-sub').textContent = 'Hold R2 to talk';
+    $('composer-sub').textContent = `hold ${S.comp.key} to talk`;
   } else if (b === 'Y') {
     box.focus();
     toast('Typing: press STEAM + X for the on-screen keyboard');
@@ -564,64 +859,64 @@ $('composer-text').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { e.preventDefault(); composerDown('B'); }
 });
 
-// ------------------------------------------------------------------ help
-const HELP = [
-  [['A'], '<b>Enter</b> · confirm / pick option'],
-  [['B'], '<b>Esc</b> · stop Claude / deny / back'],
-  [['X'], '<b>Commands</b> · opens Claude’s / menu'],
-  [['Y'], '<b>Mode</b> · cycle auto-accept / plan'],
-  [['DPAD'], '<b>Arrows</b> · move in menus, history'],
-  [['LS'], 'Also arrows (aims the wheel with L2)'],
-  [['RS'], '<b>Scroll</b> the conversation'],
-  [['L2'], '<b>Hold</b> for quick-prompt wheel'],
-  [['R2'], '<b>Hold to talk</b>, release to transcribe'],
-  [['L1', 'R1'], '<b>Switch</b> sessions'],
-  [['L3'], '<b>Tab</b> · autocomplete'],
-  [['R3'], 'Jump to the latest output'],
-  [['START'], '<b>Home</b> · projects and sessions'],
-  [['SELECT'], 'This screen · hold + ↑/↓ for text size'],
+// ------------------------------------------------------------------ controls map
+const CALLOUTS = [
+  { part: 'select', side: 'L', y: -10, title: 'View ⧉', desc: 'this map · hold + ↑↓ text size' },
+  { part: 'dpad', side: 'L', y: 44, title: 'D-pad', desc: 'move · menus · prompt history' },
+  { part: 'ls', side: 'L', y: 98, title: 'Left stick', desc: 'move · L3: tab (autocomplete)' },
+  { part: 'ltp', side: 'L', y: 168, title: 'Left trackpad', desc: 'circle ↻ scroll · click: latest' },
+  { part: 'start', side: 'R', y: -10, title: 'Menu ☰', desc: 'home' },
+  { part: 'a', side: 'R', y: 44, title: 'A · B · X · Y', desc: 'enter · esc · / commands · mode' },
+  { part: 'rs', side: 'R', y: 98, title: 'Right stick', desc: 'scroll · R3: latest' },
+  { part: 'rtp', side: 'R', y: 168, title: 'Right trackpad', desc: 'prompt ring · click to send' },
+];
+const GRIPS = [
+  ['L1 · R1', 'switch session'], ['L2', 'hold: prompt ring'], ['R2', 'hold to talk'], ['L4', 'stop Claude (esc)'],
+  ['L5', 'changes (git diff)'], ['R4', 'hold to talk'], ['R5', 'not used'], ['⧉ + ↑↓', 'text size'],
 ];
 function renderHelp() {
-  $('help-grid').innerHTML = HELP.map(([k, w]) => `<div class="help-row"><span class="keys">${k.map(glyph).join('')}</span><span class="what">${w}</span></div>`).join('');
+  $('help-sub').textContent = pad.source === 'direct' ? 'Reading the Deck’s controller directly, so any Steam controller layout works.' : pad.source === 'gamepad' ? 'Using Steam’s virtual gamepad: the trackpads and back grips need direct input (see settings).' : 'No controller input yet.';
+  $('help-map').innerHTML = deckMap(600, CALLOUTS) + `<div class="grips" style="position:relative;left:auto;bottom:auto;transform:none;margin-top:64px">${GRIPS.map(([k, v]) => `<div><b>${k}</b><span>${v}</span></div>`).join('')}</div>`;
 }
 
 // ------------------------------------------------------------------ new project (by voice)
 function newProject() {
   if (!voice) { toast('Turn voice on in settings to name projects by voice', true); return; }
   S.comp.purpose = 'project';
+  S.comp.target = null;
   $('composer-text').value = '';
   openOverlay('composer');
+  renderComposerKeys();
   $('composer-title').textContent = 'Name your new project';
-  $('composer-sub').textContent = 'Hold R2 and say a name, like “space game”';
+  $('composer-sub').textContent = 'hold R2 and say a name, like “space game”';
 }
 
 async function createProject(name) {
   const res = await deck.createProject(name);
   if (!res || res.error) { toast(res?.error || 'Could not create the project', true); return; }
-  toast(res.existed ? `Opening ${res.name}` : `Created ${res.path}`);
+  toast(res.existed ? `Opening ${res.name}` : `Created ${tilde(res.path)}`);
   await openSession({ cwd: res.path });
 }
 
-// ------------------------------------------------------------------ tutorial
-const TUT_KEY = 'deckhand.tutorialDone';
-const PART = { A: 'a', B: 'b', X: 'x', Y: 'y', UP: 'dpad', DOWN: 'dpad', LEFT: 'dpad', RIGHT: 'dpad', L1: 'l1', R1: 'r1', L2: 'l2', R2: 'r2', SELECT: 'select', START: 'start', RS: 'rs' };
+// ------------------------------------------------------------------ tour
+const TUT_KEY = 'deckhand.tour2';
+const PART = { A: 'a', B: 'b', X: 'x', Y: 'y', UP: 'dpad', DOWN: 'dpad', LEFT: 'dpad', RIGHT: 'dpad', L1: 'l1', R1: 'r1', L2: 'l2', R2: 'r2', L4: 'l4', R4: 'r4', L5: 'l5', R5: 'r5', SELECT: 'select', START: 'start', RS: 'rs', CIRCLE: 'ltp', RPAD: 'rtp', LPAD: 'ltp' };
 const ARROW_LABEL = { UP: '↑', DOWN: '↓', LEFT: '←', RIGHT: '→' };
-$('tut-deck').innerHTML = deckSvg();
+$('tut-deck').innerHTML = deckMap(540);
 $('tut-dots').innerHTML = STEPS.map(() => '<i></i>').join('');
 $('tutorial').addEventListener('wheel', () => { if (STEPS[S.tut.i].expect.includes('RS')) tutPress('RS'); });
 $('tut-deck').addEventListener('click', (e) => {
   // Touch/mouse fallback: tapping a lit control counts as pressing it.
   const part = e.target.closest('.part')?.dataset.part;
   const st = STEPS[S.tut.i];
-  const btn = st.expect.find((b) => PART[b] === part || (b === 'VOICE' && part === 'r2') || (b === 'WHEEL' && part === 'l2'));
-  if (btn && btn !== 'VOICE' && btn !== 'WHEEL') tutPress(btn);
+  const btn = st.expect.find((b) => PART[b] === part);
+  if (btn && btn !== 'VOICE' && btn !== 'RING') tutPress(btn);
 });
 
 $('tut-back').addEventListener('click', () => tutNav('back'));
 $('tut-next').addEventListener('click', () => tutNav('next'));
 $('tut-end').addEventListener('click', () => tutNav('end'));
 
-// Free movement through the tour: back, skip a step, or skip to the end.
 function tutNav(dir) {
   if (!S.tut || S.tut.listening) return;
   if (dir === 'end') { finishTutorial(true); return; }
@@ -647,19 +942,20 @@ function tutStatus(kind, html) {
 }
 
 function markHit(b) {
-  $('tut-deck').querySelector(`[data-part="${PART[b]}"]`)?.classList.add('hit');
+  $('tut-deck').querySelectorAll(`[data-part="${PART[b]}"]`).forEach((p) => p.classList.add('hit'));
 }
 
 function progress(st) {
   return '<span class="pill">' + st.expect.map((e) => {
     const label = ARROW_LABEL[e] ? `<b style="font-size:16px">${ARROW_LABEL[e]}</b>` : glyph(e);
-    return `<span style="opacity:${S.tut.got.has(e) ? 1 : 0.35}">${label}${S.tut.got.has(e) ? ' ✓' : ''}</span>`;
+    return `<span style="opacity:${S.tut.got.has(e) ? 1 : 0.4}">${label}${S.tut.got.has(e) ? ' ✓' : ''}</span>`;
   }).join('') + '</span>';
 }
 
 function renderTut() {
   const st = STEPS[S.tut.i];
-  $('tut-count').textContent = `Step ${S.tut.i + 1} of ${STEPS.length}`;
+  S.circ.tutAcc = 0;
+  $('tut-count').textContent = `step ${S.tut.i + 1} of ${STEPS.length}`;
   [...$('tut-dots').children].forEach((d, j) => { d.className = j < S.tut.i ? 'done' : j === S.tut.i ? 'now' : ''; });
   $('tut-title').textContent = st.title;
   $('tut-back').disabled = S.tut.i === 0;
@@ -669,7 +965,7 @@ function renderTut() {
   if (st.voice && !voice) tutStatus('warn', 'Voice is off in settings. Press A to skip this step.');
   else if (st.all) tutStatus('', progress(st));
   else if (st.demoAsk) {
-    tutStatus('warn', '<span class="pill"><span class="ask-dot"></span>Claude is asking</span>');
+    tutStatus('warn', '<span class="pill">● Claude asks: Create src/game/spawner.ts?  1. Yes  2. Yes, allow all edits  3. No</span>');
     sfx('ask');
     pad.rumble(0.55, 0.8, 220);
   } else tutStatus('', '');
@@ -698,7 +994,7 @@ function tutDone(note) {
   S.tut.busy = true;
   sfx('select');
   pad.rumble(0.2, 0.45, 70);
-  tutStatus('ok', `✓ ${note || 'Nice!'}`);
+  tutStatus('ok', `✓ ${note || 'Nice'}`);
   setTimeout(() => {
     S.tut.busy = false;
     S.tut.got = new Set();
@@ -710,7 +1006,7 @@ function tutDone(note) {
 
 function finishTutorial(skipped) {
   localStorage.setItem(TUT_KEY, '1');
-  toast(skipped ? 'Tutorial skipped. Replay it from Home any time.' : 'All set. Pick a project!');
+  toast(skipped ? 'Tour skipped. Replay it from Home any time.' : 'All set. Pick a project.');
   openOverlay('home');
 }
 
@@ -719,7 +1015,7 @@ async function tutVoiceStart() {
   S.tut.listening = true;
   sfx('micOn');
   pad.rumble(0.15, 0.3, 50);
-  tutStatus('', '<span class="pill">Listening… <span class="lvl"><i></i></span></span>');
+  tutStatus('', '<span class="pill" style="color:var(--red)">● listening… let go when you’re done</span>');
   try {
     await voice.start();
   } catch (err) {
@@ -736,9 +1032,9 @@ async function tutVoiceStop() {
   tutStatus('', S.voiceState.startsWith('loading') ? 'Getting voice ready (first time only)…' : 'Transcribing…');
   try {
     const text = await voice.stop();
-    if (!text) { tutStatus('warn', 'Didn’t catch that. Hold R2 a little longer and try again.'); return; }
+    if (!text) { tutStatus('warn', 'Didn’t catch that. Hold a little longer and try again.'); return; }
     markHit('R2');
-    tutDone(`I heard: “${esc(text)}”`);
+    tutDone(`Heard: “${esc(text)}”`);
   } catch (err) {
     S.tut.voiceFailed = true;
     tutStatus('warn', `${esc(err.message)}. Press A to skip.`);
@@ -746,20 +1042,30 @@ async function tutVoiceStop() {
 }
 
 // ------------------------------------------------------------------ input routing
+const TALK = new Set(['R2', 'R4']);
+
 function terminalDown(b) {
   const s = active();
   if (b === 'START') { openOverlay('home'); sfx('open'); return; }
-  if (b === 'L2') { openOverlay('wheel'); sfx('open'); return; }
-  if (b === 'R2') { startTalk(); return; }
+  if (b === 'L2') { openRing('l2'); return; }
+  if (TALK.has(b)) { startTalk(b); return; }
+  if (b === 'L5') { if (s) openChanges(s.cwd); else openOverlay('home'); return; }
   if (!s) return;
   if (s.status === 'exited' && b === 'B') { closeSession(s); return; }
+  // Claude's permission prompt: the card takes the D-pad and A/Y/B.
+  if (s.status === 'asking' && s.ask) {
+    const n = s.ask.options.length;
+    if (b === 'UP' || b === 'DOWN') { S.askFocus = (S.askFocus + (b === 'DOWN' ? 1 : -1) + n) % n; sfx('move'); renderAsk(); return; }
+    if (b === 'A') { answerAsk(); return; }
+    if (b === 'Y' && n >= 3) { answerAsk(1); return; }
+  }
   switch (b) {
     case 'A': deck.write(s.id, KEYS.ENTER); break;
-    case 'B': deck.write(s.id, KEYS.ESC); break;
+    case 'B': case 'L4': deck.write(s.id, KEYS.ESC); break;
     case 'X': deck.write(s.id, '/'); break;
     case 'Y': deck.write(s.id, KEYS.SHIFT_TAB); break;
     case 'L3': deck.write(s.id, KEYS.TAB); break;
-    case 'R3': s.term.scrollToBottom(); break;
+    case 'R3': case 'LPAD': s.term.scrollToBottom(); break;
     case 'L1': if (S.sessions.length > 1) { activate(S.active - 1); sfx('move'); } break;
     case 'R1': if (S.sessions.length > 1) { activate(S.active + 1); sfx('move'); } break;
     case 'UP': case 'DOWN': case 'LEFT': case 'RIGHT':
@@ -772,23 +1078,39 @@ function terminalDown(b) {
 }
 
 function overlayDown(b) {
+  if (b === 'L4' && S.overlay !== 'tutorial') b = 'B';
   switch (S.overlay) {
-    case 'home':
-      if (b === 'A') activateCard(cards()[S.focus]);
-      else if (b === 'X') { const c = cards()[S.focus]; if (c?.dataset.kind === 'project') activateCard(c, true); else { closeOverlay(); openSession({ cwd: '~', kind: 'shell' }); } }
-      else if (b === 'Y') { renderHome(true); sfx('move'); }
-      else if ((b === 'B' || b === 'START') && S.sessions.length) { sfx('back'); closeOverlay(); }
-      else if (['UP', 'DOWN', 'LEFT', 'RIGHT'].includes(b)) moveFocus(b);
+    case 'home': {
+      const it = homeItems()[S.focus];
+      if (b === 'A') activateHome();
+      else if (b === 'X' && it?.cwd) activateHome(true);
+      else if ((b === 'Y' || b === 'L5') && it?.cwd) openChanges(it.cwd);
+      else if (TALK.has(b)) startTalk(b);
+      else if ((b === 'B' || b === 'START') && S.sessions.length) { sfx('back'); closeOverlay(true); }
+      else if (b === 'UP' || b === 'DOWN') setHomeFocus(S.focus + (b === 'DOWN' ? 1 : -1));
+      else if (b === 'L1' || b === 'R1') setHomeFocus(S.focus + (b === 'R1' ? 5 : -5));
+      break;
+    }
+    case 'changes':
+      if (b === 'UP' || b === 'L1') changesFile(-1);
+      else if (b === 'DOWN' || b === 'R1') changesFile(1);
+      else if (TALK.has(b)) startTalk(b);
+      else if (b === 'Y' && S.ch) goSession(S.ch.cwd, 'Commit the current changes with a clear message.');
+      else if (b === 'X') revertCurrent();
+      else if (b === 'LPAD') $('ch-body').scrollTop = 0;
+      else if (b === 'B' || b === 'L5') { sfx('back'); closeOverlay(); }
+      else if (b === 'START') openOverlay('home');
       break;
     case 'wheel':
+      if (S.ringMode === 'pad') { if (b === 'RPAD') { S.rpadLock = true; fireWheel(); } else if (b === 'B') cancelWheel(); break; }
       if (b === 'UP') setWheel(0);
       else if (b === 'RIGHT') setWheel(Math.round(prompts.length / 4));
       else if (b === 'DOWN') setWheel(Math.round(prompts.length / 2));
       else if (b === 'LEFT') setWheel(Math.round((prompts.length * 3) / 4));
-      else if (b === 'B') { setWheel(-1); sfx('back'); if (S.wheelPractice) { S.wheelPractice = false; openOverlay('tutorial'); } else closeOverlay(); }
+      else if (b === 'B') cancelWheel();
       break;
     case 'composer':
-      if (b === 'R2') startTalk();
+      if (TALK.has(b)) startTalk(b);
       else composerDown(b);
       break;
     case 'help':
@@ -797,8 +1119,8 @@ function overlayDown(b) {
       break;
     case 'tutorial': {
       const st = STEPS[S.tut.i];
-      if (b === 'L2' && st.expect.includes('WHEEL') && !S.tut.busy) { S.wheelPractice = true; openOverlay('wheel'); sfx('open'); }
-      else if (b === 'R2' && st.voice) tutVoiceStart();
+      if (b === 'L2' && st.expect.includes('RING') && !S.tut.busy) openRing('l2');
+      else if (TALK.has(b) && st.voice) { S.comp.key = b; tutVoiceStart(); }
       else tutPress(b);
       break;
     }
@@ -807,12 +1129,14 @@ function overlayDown(b) {
 
 function onDown(b) {
   if (b === 'SELECT') { S.selectCombo = false; return; }
+  if (b === 'GUIDE' || b === 'QAM') return; // Steam's own buttons
   if (S.overlay) overlayDown(b);
   else terminalDown(b);
 }
 function onRepeat(b) {
-  if (S.overlay === 'home') moveFocus(b);
-  else if (!S.overlay && active() && !pad.isHeld('SELECT')) deck.write(active().id, arrowSeq(active(), b));
+  if (S.overlay === 'home' && (b === 'UP' || b === 'DOWN')) setHomeFocus(S.focus + (b === 'DOWN' ? 1 : -1));
+  else if (S.overlay === 'changes' && (b === 'UP' || b === 'DOWN')) changesFile(b === 'DOWN' ? 1 : -1);
+  else if (!S.overlay && active() && !pad.isHeld('SELECT') && !(active().status === 'asking' && active().ask)) deck.write(active().id, arrowSeq(active(), b));
 }
 function onUp(b) {
   if (b === 'SELECT' && S.overlay === 'tutorial') { if (!S.selectCombo) tutPress('SELECT'); return; }
@@ -820,53 +1144,168 @@ function onUp(b) {
     if (!S.selectCombo) { if (S.overlay === 'help') closeOverlay(); else openOverlay('help'); sfx('open'); }
     return;
   }
-  if (b === 'L2' && S.overlay === 'wheel') fireWheel();
-  if (b === 'R2') { if (S.overlay === 'tutorial') tutVoiceStop(); else stopTalk(); }
+  if (b === 'L2' && S.overlay === 'wheel' && S.ringMode === 'l2') fireWheel();
+  if (TALK.has(b)) {
+    if (S.overlay === 'tutorial' && S.comp.key === b) tutVoiceStop();
+    else if (S.comp.key === b) stopTalk();
+  }
 }
 
-const pad = new Input({ onDown, onUp, onRepeat, overlayActive: () => !!S.overlay });
-pad.onConnectChange = () => { renderChips(); if (S.overlay === 'tutorial') $('tut-nopad').hidden = pad.connected; if (pad.connected) toast('Controller connected'); };
+// A real keyboard while direct input is on (Steam's echoes of the controller are filtered out).
+function onRealKey(key, shift) {
+  const s = active();
+  if (S.overlay || !s) return;
+  const map = { Enter: '\r', Escape: '\x1b', Tab: shift ? '\x1b[Z' : '\t', ' ': ' ', Backspace: '\x7f', PageUp: '\x1b[5~', PageDown: '\x1b[6~', Home: '\x1b[H', End: '\x1b[F' };
+  const arrows = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT' };
+  if (arrows[key]) deck.write(s.id, arrowSeq(s, arrows[key]));
+  else if (map[key]) deck.write(s.id, map[key]);
+}
 
-// Analog loop: right stick scrolls; left stick aims the wheel.
-function analog() {
+const pad = new Input({ onDown, onUp, onRepeat, overlayActive: () => !!S.overlay, onRealKey });
+pad.onConnectChange = (connected, source) => {
+  renderChips();
+  if (S.overlay === 'tutorial') $('tut-nopad').hidden = connected;
+  if (S.overlay === 'help') renderHelp();
+  deck.diag?.(`input source=${source}`);
+};
+pad.attachDirect(deck);
+
+// ------------------------------------------------------------------ analog loop: sticks + trackpads
+const TAU = Math.PI * 2;
+const LINES_PER_TURN = config.circleScrollLines || 36;
+
+function scrollTarget(lines) {
+  if (!lines) return;
+  if (!S.overlay && active()) active().term.scrollLines(lines);
+  else if (S.overlay === 'changes') $('ch-body').scrollTop += lines * 23;
+}
+
+function analog(now) {
   const { lx, ly, ry } = pad.axes;
-  if (S.overlay === 'wheel' && Math.hypot(lx, ly) > 0.5) {
-    const n = prompts.length;
+
+  // Ring aimed with the left stick while L2 is held.
+  if (S.overlay === 'wheel' && S.ringMode === 'l2' && Math.hypot(lx, ly) > 0.5) {
     let ang = Math.atan2(lx, -ly);
-    if (ang < 0) ang += Math.PI * 2;
-    setWheel(Math.round(ang / ((Math.PI * 2) / n)) % n);
+    if (ang < 0) ang += TAU;
+    setWheel(Math.round(ang / (TAU / prompts.length)) % prompts.length);
   }
+
+  // Right stick: scroll.
   if (S.overlay === 'tutorial' && Math.abs(ry) > 0.5 && STEPS[S.tut.i].expect.includes('RS')) tutPress('RS');
   if (ry) {
-    if (S.overlay === 'home') $('home').scrollTop += ry * 22;
-    else if (!S.overlay && active()) {
-      const s = active();
-      s.scroll += ry * ry * Math.sign(ry) * 1.6;
-      const lines = Math.trunc(s.scroll);
-      if (lines) { s.term.scrollLines(lines); s.scroll -= lines; }
+    S.stickAcc = (S.stickAcc || 0) + ry * ry * Math.sign(ry) * 1.6;
+    const lines = Math.trunc(S.stickAcc);
+    if (lines) { S.stickAcc -= lines; scrollTarget(lines); }
+  }
+
+  // Left trackpad: circular scrolling. Clockwise = down, faster turns scroll further.
+  const lp = pad.lpad;
+  const spin = $('spin');
+  if (lp && Math.hypot(lp.x, lp.y) > 0.28) {
+    const a = Math.atan2(lp.y, lp.x);
+    const c = S.circ;
+    if (c.prev !== null) {
+      let d = a - c.prev;
+      if (d > Math.PI) d -= TAU;
+      if (d < -Math.PI) d += TAU;
+      const dt = Math.max(8, now - c.t) / 1000;
+      const revPerSec = Math.abs(d) / TAU / dt;
+      const accel = 1 + Math.min(3, revPerSec * 0.9);
+      const lines = (d / TAU) * LINES_PER_TURN * accel;
+      if (S.overlay === 'home') {
+        c.homeAcc += d;
+        const step = TAU / 10;
+        while (c.homeAcc > step) { c.homeAcc -= step; setHomeFocus(S.focus + 1); }
+        while (c.homeAcc < -step) { c.homeAcc += step; setHomeFocus(S.focus - 1); }
+      } else if (S.overlay === 'tutorial') {
+        c.tutAcc += d;
+        if (Math.abs(c.tutAcc) > Math.PI * 1.5 && STEPS[S.tut.i].expect.includes('CIRCLE')) tutPress('CIRCLE');
+      } else {
+        c.acc += lines;
+        const whole = Math.trunc(c.acc);
+        if (whole) { c.acc -= whole; scrollTarget(whole); }
+      }
+      if (!S.overlay || S.overlay === 'changes') {
+        spin.hidden = false;
+        $('spin-arc').style.transform = `rotate(${(a * 180) / Math.PI - 30}deg)`;
+        const dot = $('spin-dot');
+        dot.setAttribute('cx', 24 + Math.cos(a) * 19);
+        dot.setAttribute('cy', 24 + Math.sin(a) * 19);
+        if (Math.abs(d) > 0.01) $('spin-title').textContent = d > 0 ? 'scroll ↓' : 'scroll ↑';
+        const s = active();
+        if (!S.overlay && s) {
+          const buf = s.term.buffer.active;
+          $('spin-sub').textContent = buf.viewportY >= buf.baseY ? 'at the latest · click: latest' : `${buf.baseY - buf.viewportY} lines up · click: latest`;
+        } else $('spin-sub').textContent = 'diff';
+        c.hideAt = now + 700;
+      }
     }
+    c.prev = a;
+    c.t = now;
+  } else {
+    S.circ.prev = null;
+    if (!spin.hidden && now > S.circ.hideAt) spin.hidden = true;
+  }
+
+  // Right trackpad: the prompt ring appears under the thumb (after a short rest, so a
+  // brushing thumb doesn't open it), follows it, and closes when the thumb lifts.
+  const rp = pad.rpad;
+  if (rp) {
+    if (!S.rpadSince) S.rpadSince = now;
+    const tutRing = S.overlay === 'tutorial' && STEPS[S.tut.i].expect.includes('RING') && !S.tut.busy;
+    if (S.overlay !== 'wheel' && !S.rpadLock && (!S.overlay || tutRing) && now - S.rpadSince > 140) openRing('pad');
+    if (S.overlay === 'wheel' && S.ringMode === 'pad') {
+      moveFinger(rp.x, rp.y);
+      if (Math.hypot(rp.x, rp.y) > 0.35) {
+        let ang = Math.atan2(rp.x, -rp.y);
+        if (ang < 0) ang += TAU;
+        setWheel(Math.round(ang / (TAU / prompts.length)) % prompts.length);
+      } else setWheel(-1);
+    }
+  } else {
+    S.rpadSince = 0;
+    S.rpadLock = false;
+    if (S.overlay === 'wheel' && S.ringMode === 'pad' && !S.demo) cancelWheel();
   }
   requestAnimationFrame(analog);
 }
 requestAnimationFrame(analog);
 
 // ------------------------------------------------------------------ start
+document.body.classList.add('no-tabs');
 renderChips();
 renderHud();
-if (!localStorage.getItem(TUT_KEY) && !new URLSearchParams(location.search).has('selftest')) startTutorial();
+renderCrumb();
+if (!localStorage.getItem(TUT_KEY) && !params.has('selftest') && !params.has('s')) startTutorial();
 else openOverlay('home');
 if (voice) setTimeout(() => voice.warmUp(), 4000);
 
-if (new URLSearchParams(location.search).has('selftest')) runSelftest();
+if (params.has('selftest')) runSelftest();
+if (params.has('s')) demoScreen(params.get('s'));
+
+// Screenshot/demo states for the browser preview (?s=home|session|ask|voice|ring|changes|help|tour).
+async function demoScreen(which) {
+  if (which === 'home') { openOverlay('home'); return; }
+  if (which === 'help') { openOverlay('help'); return; }
+  if (which === 'tour') { startTutorial(); S.tut.i = 3; renderTut(); return; }
+  if (which === 'changes') { await openChanges('/home/deck/Projects/space-game'); return; }
+  closeOverlay(true);
+  const s = await openSession({ cwd: '/home/deck/Projects/space-game' });
+  if (!s) return;
+  await new Promise((r) => setTimeout(r, 600));
+  if (which === 'ask') { sendText('fix the spawner'); return; }
+  if (which === 'voice') { S.comp.purpose = 'prompt'; openOverlay('composer'); renderComposerKeys(); $('composer').classList.add('listening'); $('composer-title').textContent = 'Listening…'; $('composer-sub').textContent = 'release R2 when you’re done'; $('composer-text').value = 'Now make every tenth wave a boss wave and give the boss a health bar'; return; }
+  if (which === 'ring') { S.demo = true; openRing('pad'); setWheel(1); moveFinger(0.5, -0.45); }
+}
 
 async function runSelftest() {
-  const report = { terminal: typeof Terminal === 'function', gamepadApi: typeof navigator.getGamepads === 'function' };
-  closeOverlay();
+  const report = { terminal: typeof Terminal === 'function', gamepadApi: typeof navigator.getGamepads === 'function', padSource: pad.source };
+  closeOverlay(true);
   const s = await openSession({ cwd: '~', kind: 'shell' });
   report.session = !!s;
   if (s) {
     await new Promise((r) => setTimeout(r, 1200));
-    deck.write(s.id, "printf '\\033[1;38;5;209mDeckhand self-test\\033[0m  cols=%s rows=%s\\n' $(tput cols) $(tput lines)\r");
+    deck.write(s.id, "printf '\\033[1;38;5;75mDeckhand self-test\\033[0m  cols=%s rows=%s\\n' $(tput cols) $(tput lines)\r");
     await new Promise((r) => setTimeout(r, 1500));
     const b = s.term.buffer.active;
     let text = '';
@@ -874,6 +1313,7 @@ async function runSelftest() {
     report.output = text.trim().split('\n').slice(-3);
     report.ptySize = /cols=(\d+) rows=(\d+)/.exec(text)?.slice(1).map(Number);
     report.termSize = [s.term.cols, s.term.rows];
+    report.git = await deck.gitSummary?.(s.cwd).then((g) => ({ git: g.git })).catch((e) => String(e));
   }
   report.voiceWorker = await new Promise((resolve) => {
     const w = new Worker(new URL('./voice-worker.js', import.meta.url), { type: 'module' });
@@ -883,15 +1323,15 @@ async function runSelftest() {
     setTimeout(() => resolve('timeout'), 15000);
   });
   report.crossOriginIsolated = self.crossOriginIsolated;
-  if (new URLSearchParams(location.search).has('mic') && voice) {
+  report.padSourceLater = pad.source;
+  if (params.has('mic') && voice) {
     // Full push-to-talk path with Chromium's fake microphone (fed from a WAV file).
     await voice.start();
     await new Promise((r) => setTimeout(r, 4500));
     report.micTranscript = await voice.stop();
-    const proj = await deck.createProject('Space Game!');
-    report.newProject = proj;
+    report.newProject = await deck.createProject('Space Game!');
   }
-  const sample = new URLSearchParams(location.search).get('voice');
+  const sample = params.get('voice');
   if (sample) {
     const t0 = performance.now();
     const ac = new AudioContext({ sampleRate: 16000 });
@@ -902,9 +1342,22 @@ async function runSelftest() {
       w.postMessage({ type: 'transcribe', id: 1, audio, model: config.voice.model, language: config.voice.language });
     });
     report.transcribeMs = Math.round(performance.now() - t0);
-    const t1 = performance.now();
-    await new Promise((resolve) => { w.onmessage = ({ data }) => { if (data.type === 'result' || data.type === 'error') resolve(); }; w.postMessage({ type: 'transcribe', id: 2, audio, model: config.voice.model }); });
-    report.warmTranscribeMs = Math.round(performance.now() - t1);
   }
   deck.selftestDone?.(report);
+}
+
+// ------------------------------------------------------------------ input diagnostics
+// Written to ~/.config/deckhand/diagnostics.log so controller problems can be diagnosed.
+if (deck.diag) {
+  const d = (m) => deck.diag(m);
+  d(`ui start overlay=${S.overlay} gamepads=${[...navigator.getGamepads()].filter(Boolean).length} source=${pad.source}`);
+  window.addEventListener('gamepadconnected', (e) => {
+    const p = e.gamepad;
+    d(`gamepadconnected id="${p.id}" mapping="${p.mapping}" axes=${p.axes.length} buttons=${p.buttons.length}`);
+  });
+  let lastSig = '';
+  deck.onPad?.((st) => {
+    const sig = `buttons=[${st.buttons.join(',')}] lpad=${st.lpad ? 'touch' : '-'} rpad=${st.rpad ? 'touch' : '-'}`;
+    if (sig !== lastSig) { lastSig = sig; d(`direct ${sig}`); }
+  });
 }

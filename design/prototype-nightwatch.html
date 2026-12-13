@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Deckhand — redesign prototype</title>
+<link rel="stylesheet" href="/vendor/fonts/inter/index.css" />
+<link rel="stylesheet" href="/vendor/fonts/jetbrains-mono/index.css" />
+<style>
+/* ================================================================ tokens: "Night Watch" */
+:root {
+  --ink-0: #05080f; --ink-1: #0a1020; --ink-2: #101a30; --ink-3: #18243f;
+  --line: rgba(150,175,220,.13); --line-2: rgba(150,175,220,.24);
+  --text: #eef2fa; --dim: #95a2bd; --mute: #5f6c88;
+  --lantern: #ffb547; --lantern-2: #ff9a3d; --lantern-glow: rgba(255,181,71,.45);
+  --glass: #3ee0c3; --coral: #ff6b5e; --sky: #6ca8ff; --violet: #a98bff;
+  --ui: 'Inter Variable', Inter, system-ui, sans-serif; --mono: 'JetBrains Mono Variable', monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+body { display: grid; place-items: center; font-family: var(--ui); color: var(--text); }
+#stage { width: 1280px; height: 800px; position: relative; overflow: hidden; transform-origin: center;
+  background: radial-gradient(1200px 500px at 70% -10%, rgba(108,168,255,.13), transparent 60%),
+              radial-gradient(900px 500px at 0% 110%, rgba(255,181,71,.10), transparent 60%),
+              linear-gradient(180deg, var(--ink-1), var(--ink-0)); }
+.screen { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .35s ease; }
+.screen.on { opacity: 1; pointer-events: auto; }
+
+/* sea + stars ambience */
+.sky { position: absolute; inset: 0; background-image:
+  radial-gradient(1.2px 1.2px at 12% 18%, #fff8, transparent), radial-gradient(1px 1px at 32% 8%, #fff6, transparent),
+  radial-gradient(1.3px 1.3px at 58% 22%, #fff7, transparent), radial-gradient(1px 1px at 76% 12%, #fff5, transparent),
+  radial-gradient(1.1px 1.1px at 88% 30%, #fff6, transparent), radial-gradient(1px 1px at 44% 34%, #fff4, transparent),
+  radial-gradient(1.2px 1.2px at 6% 40%, #fff5, transparent), radial-gradient(1px 1px at 68% 44%, #fff4, transparent); }
+.sea { position: absolute; left: -10%; right: -10%; bottom: 0; height: 240px; opacity: .55; }
+.sea path { fill: none; stroke: rgba(108,168,255,.16); stroke-width: 1.5; animation: drift 9s ease-in-out infinite alternate; }
+.sea path:nth-child(2) { stroke: rgba(108,168,255,.10); animation-duration: 12s; }
+.sea path:nth-child(3) { stroke: rgba(255,181,71,.10); animation-duration: 15s; }
+@keyframes drift { from { transform: translateX(-40px); } to { transform: translateX(40px); } }
+
+/* ================================================================ glyphs (Steam-style, monochrome) */
+.g { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px;
+  background: #e8ecf4; color: #0b1120; font: 800 13px var(--ui); letter-spacing: 0; flex: none; }
+.g.sq { border-radius: 7px; }
+.g.trig { border-radius: 7px 7px 11px 11px; }
+.g.dark { background: rgba(255,255,255,.12); color: var(--text); }
+.g svg { width: 16px; height: 16px; fill: currentColor; }
+
+/* ================================================================ bottom hint bar */
+.hints { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; display: flex; align-items: center; gap: 26px;
+  padding: 0 28px; border-top: 1px solid var(--line); background: linear-gradient(180deg, rgba(5,8,15,.5), rgba(5,8,15,.92)); }
+.hints .left { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: 14px; }
+.hints .right { margin-left: auto; display: flex; gap: 24px; }
+.hint { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 600; color: #d5dbe8; }
+
+/* ================================================================ title screen */
+.brand { position: absolute; left: 64px; top: 52px; display: flex; align-items: center; gap: 16px; }
+.brand .word { font-size: 30px; font-weight: 850; letter-spacing: -.035em; }
+.brand .tag { color: var(--dim); font-size: 13px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; margin-top: 2px; }
+.rank { position: absolute; right: 56px; top: 50px; display: flex; align-items: center; gap: 14px; padding: 10px 16px 10px 10px;
+  border-radius: 18px; background: rgba(16,26,48,.7); border: 1px solid var(--line); backdrop-filter: blur(8px); }
+.rank .badge { width: 46px; height: 46px; }
+.rank .who { font-weight: 800; font-size: 16px; }
+.rank .lvl { color: var(--lantern); font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.xp { width: 170px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.08); margin-top: 6px; overflow: hidden; }
+.xp i { display: block; height: 100%; width: 62%; border-radius: 4px; background: linear-gradient(90deg, var(--lantern-2), var(--lantern)); box-shadow: 0 0 12px var(--lantern-glow); }
+
+.menu { position: absolute; left: 64px; top: 168px; width: 470px; display: flex; flex-direction: column; gap: 6px; }
+.mi { position: relative; display: flex; align-items: center; gap: 18px; height: 64px; padding: 0 22px; border-radius: 16px;
+  color: #c9d1e2; font-size: 22px; font-weight: 750; letter-spacing: -.02em; transition: all .18s ease; }
+.mi .ico { width: 30px; height: 30px; opacity: .7; flex: none; }
+.mi .sub { display: none; }
+.mi.focus { background: linear-gradient(90deg, rgba(255,181,71,.20), rgba(255,181,71,.04)); color: #fff; transform: translateX(10px);
+  box-shadow: inset 0 0 0 1.5px rgba(255,181,71,.55), 0 10px 30px rgba(0,0,0,.35); }
+.mi.focus .ico { opacity: 1; color: var(--lantern); }
+.mi.focus::before { content: ''; position: absolute; left: -16px; top: 50%; width: 6px; height: 28px; margin-top: -14px; border-radius: 3px;
+  background: var(--lantern); box-shadow: 0 0 14px var(--lantern-glow); }
+.mi.hero { height: 96px; font-size: 30px; }
+.mi.hero .sub { display: block; font-size: 14px; font-weight: 600; color: var(--dim); letter-spacing: 0; margin-top: 4px; }
+.mi.hero.focus .sub { color: #ffd9a0; }
+.mi .tx { display: flex; flex-direction: column; }
+.mi .pill { margin-left: auto; font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: rgba(62,224,195,.14); color: var(--glass); letter-spacing: .04em; }
+
+.peek { position: absolute; right: 56px; top: 150px; width: 600px; height: 560px; border-radius: 26px; overflow: hidden;
+  background: linear-gradient(180deg, rgba(20,31,56,.85), rgba(12,19,36,.9)); border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+.peek .art { height: 170px; position: relative; overflow: hidden;
+  background: radial-gradient(320px 160px at 30% 100%, rgba(255,181,71,.35), transparent 70%), radial-gradient(400px 200px at 90% 0%, rgba(108,168,255,.35), transparent 70%), #0d1730; }
+.peek .art .proj { position: absolute; left: 30px; bottom: 22px; }
+.peek .art .proj b { display: block; font-size: 34px; letter-spacing: -.03em; }
+.peek .art .proj span { color: var(--dim); font-size: 14px; font-weight: 600; }
+.peek .art svg { position: absolute; right: -20px; top: -10px; width: 300px; opacity: .22; }
+.peek .body { padding: 18px 26px; display: grid; gap: 12px; }
+.row { display: flex; align-items: center; gap: 12px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.06);
+  border: 1px solid var(--line); font-size: 13px; font-weight: 650; color: #cdd4e3; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--glass); box-shadow: 0 0 10px var(--glass); }
+.last { border-radius: 16px; padding: 12px 16px; background: rgba(5,8,15,.45); border: 1px solid var(--line); }
+.last .k { color: var(--mute); font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.last p { margin: 4px 0 0; font-size: 15px; line-height: 1.45; color: #dde3ef; }
+.last p .q { color: var(--lantern); }
+.mini-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.ms { border-radius: 14px; padding: 12px 14px; background: rgba(255,255,255,.04); border: 1px solid var(--line); }
+.ms b { display: block; font-size: 22px; letter-spacing: -.02em; }
+.ms span { color: var(--dim); font-size: 12px; font-weight: 650; }
+
+/* ================================================================ session ("at sea") */
+.topbar { position: absolute; left: 0; right: 0; top: 0; height: 58px; display: flex; align-items: center; gap: 12px; padding: 0 20px;
+  border-bottom: 1px solid var(--line); background: rgba(5,8,15,.6); }
+.tab { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 14px; border-radius: 11px; font-size: 14px; font-weight: 700; color: var(--dim); }
+.tab.on { background: rgba(255,255,255,.07); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); }
+.tab .dot.ask { background: var(--lantern); box-shadow: 0 0 10px var(--lantern); animation: pulse 1s infinite; }
+.tab .dot.idle { background: var(--mute); box-shadow: none; }
+@keyframes pulse { 50% { opacity: .35; } }
+.state { margin-left: auto; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 16px 0 12px; border-radius: 999px;
+  background: rgba(108,168,255,.12); border: 1px solid rgba(108,168,255,.35); font-size: 14px; font-weight: 750; color: #cfe0ff; }
+.state.ask { background: rgba(255,181,71,.14); border-color: rgba(255,181,71,.5); color: #ffe0ad; }
+.spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(108,168,255,.25); border-top-color: var(--sky); animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.term { position: absolute; left: 20px; right: 20px; top: 74px; bottom: 72px; border-radius: 18px; padding: 18px 22px;
+  background: rgba(3,5,10,.75); border: 1px solid var(--line); font: 15px/1.55 var(--mono); color: #c9d2e3; overflow: hidden; }
+.term .u { color: var(--lantern); } .term .ok { color: var(--glass); } .term .m { color: var(--mute); } .term .h { color: #fff; font-weight: 700; }
+.term .add { color: #7ee2a8; } .term .del { color: #ff8b8b; }
+.ask-veil { position: absolute; inset: 0; background: radial-gradient(800px 500px at 50% 60%, rgba(255,181,71,.10), transparent 70%), rgba(3,5,10,.55); }
+.decision { position: absolute; left: 50%; top: 50%; width: 760px; transform: translate(-50%, -46%); border-radius: 26px; padding: 26px 30px 24px;
+  background: linear-gradient(180deg, #1a2440, #111a30); border: 1.5px solid rgba(255,181,71,.55);
+  box-shadow: 0 0 0 6px rgba(255,181,71,.08), 0 40px 100px rgba(0,0,0,.6), 0 0 60px rgba(255,181,71,.18); }
+.decision .k { display: flex; align-items: center; gap: 10px; color: var(--lantern); font-size: 12px; font-weight: 850; letter-spacing: .16em; text-transform: uppercase; }
+.decision h2 { margin: 10px 0 6px; font-size: 28px; letter-spacing: -.03em; }
+.decision .what { font: 14px/1.5 var(--mono); color: #c3ccdd; padding: 12px 14px; border-radius: 12px; background: rgba(0,0,0,.35); border: 1px solid var(--line); }
+.choices { display: grid; gap: 8px; margin-top: 16px; }
+.choice { display: flex; align-items: center; gap: 14px; height: 56px; padding: 0 18px; border-radius: 14px; font-size: 18px; font-weight: 700;
+  background: rgba(255,255,255,.04); border: 1px solid var(--line); color: #d9dfeb; }
+.choice.focus { background: rgba(255,181,71,.16); border-color: rgba(255,181,71,.6); color: #fff; }
+.choice .g { width: 30px; height: 30px; }
+.choice small { margin-left: auto; color: var(--mute); font-size: 13px; font-weight: 600; }
+
+/* ================================================================ voice */
+.voice-wrap { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(600px 400px at 50% 45%, rgba(255,107,94,.14), transparent 70%), rgba(3,5,10,.82); }
+.orb { position: relative; width: 240px; height: 240px; margin: 0 auto; }
+.orb .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(255,107,94,.45); animation: ripple 1.6s ease-out infinite; }
+.orb .ring:nth-child(2) { animation-delay: .5s; } .orb .ring:nth-child(3) { animation-delay: 1s; }
+@keyframes ripple { from { transform: scale(.55); opacity: 1; } to { transform: scale(1.15); opacity: 0; } }
+.orb .core { position: absolute; inset: 60px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 40% 35%, #ff9a8f, var(--coral) 55%, #c9413a); box-shadow: 0 0 60px rgba(255,107,94,.6); }
+.orb .core svg { width: 54px; height: 54px; fill: #fff; }
+.vstate { text-align: center; margin-top: 24px; font-size: 14px; font-weight: 850; letter-spacing: .2em; text-transform: uppercase; color: #ffb3ab; }
+.bars { display: flex; justify-content: center; align-items: center; gap: 4px; height: 60px; margin-top: 12px; }
+.bars i { width: 5px; border-radius: 3px; background: linear-gradient(180deg, #ffd0c9, var(--coral)); animation: bar 1s ease-in-out infinite alternate; }
+@keyframes bar { from { height: 8px; } to { height: 52px; } }
+.transcript { width: 760px; margin: 24px auto 0; padding: 18px 22px; border-radius: 18px; background: rgba(16,26,48,.85); border: 1px solid var(--line);
+  font-size: 21px; line-height: 1.45; text-align: center; color: #fff; }
+.transcript .cursor { display: inline-block; width: 2px; height: 22px; background: var(--coral); vertical-align: -3px; animation: pulse .8s infinite; }
+
+/* ================================================================ wheel */
+.wheel-wrap { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(3,5,10,.72); }
+.wheel { position: relative; width: 560px; height: 560px; }
+.wheel svg { position: absolute; inset: 0; }
+.wheel .lbl { position: absolute; width: 140px; margin: -32px 0 0 -70px; text-align: center; font-size: 16px; font-weight: 800; color: #cbd3e3; }
+.wheel .lbl small { display: block; font-size: 11px; color: var(--mute); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 3px; }
+.wheel .lbl.sel { color: #fff; }
+.wheel .lbl.sel small { color: var(--lantern); }
+.wheel .center { position: absolute; left: 50%; top: 50%; width: 210px; margin: -60px 0 0 -105px; text-align: center; }
+.wheel .center b { display: block; font-size: 22px; }
+.wheel .center span { display: block; margin-top: 6px; color: var(--dim); font-size: 13px; line-height: 1.45; }
+
+/* ================================================================ logbook */
+.page-title { position: absolute; left: 64px; top: 46px; }
+.page-title .k { color: var(--lantern); font-size: 12px; font-weight: 850; letter-spacing: .18em; text-transform: uppercase; }
+.page-title h1 { margin: 6px 0 0; font-size: 40px; letter-spacing: -.04em; }
+.career { position: absolute; left: 64px; top: 150px; width: 400px; height: 560px; border-radius: 26px; padding: 26px;
+  background: linear-gradient(180deg, rgba(255,181,71,.14), rgba(16,26,48,.8) 45%); border: 1px solid var(--line); }
+.career .big-badge { width: 120px; height: 120px; margin: 4px auto 0; display: block; }
+.career h2 { text-align: center; margin: 12px 0 2px; font-size: 30px; letter-spacing: -.03em; }
+.career .lv { text-align: center; color: var(--lantern); font-size: 13px; font-weight: 850; letter-spacing: .16em; text-transform: uppercase; }
+.career .xp { width: 100%; height: 10px; margin-top: 16px; }
+.career .xpn { display: flex; justify-content: space-between; margin-top: 8px; color: var(--dim); font-size: 13px; font-weight: 650; }
+.career .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
+.ladder { margin-top: 18px; display: flex; justify-content: space-between; color: var(--mute); font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.ladder .on { color: var(--lantern); }
+.achv { position: absolute; left: 490px; right: 56px; top: 150px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.ach { height: 132px; border-radius: 20px; padding: 16px; background: rgba(16,26,48,.75); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.ach .medal { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; font-size: 22px;
+  background: linear-gradient(160deg, rgba(255,181,71,.35), rgba(255,154,61,.12)); box-shadow: inset 0 0 0 1px rgba(255,181,71,.5); }
+.ach b { font-size: 16px; }
+.ach span { color: var(--dim); font-size: 13px; line-height: 1.35; }
+.ach.locked { opacity: .45; }
+.ach.locked .medal { background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px var(--line-2); filter: grayscale(1); }
+.ach.focus { border-color: rgba(255,181,71,.6); box-shadow: 0 0 0 1px rgba(255,181,71,.4), 0 16px 40px rgba(0,0,0,.4); transform: translateY(-3px); }
+.ach .prog { height: 5px; border-radius: 3px; background: rgba(255,255,255,.08); margin-top: auto; }
+.ach .prog i { display: block; height: 100%; border-radius: 3px; background: var(--sky); }
+
+/* ================================================================ training */
+.train-deck { position: absolute; left: 50%; top: 104px; width: 1000px; height: 404px; margin-left: -500px; }
+.train-deck img { width: 100%; height: 100%; display: block; opacity: .82; filter: drop-shadow(0 0 18px rgba(108,168,255,.18)); }
+.hot { position: absolute; border-radius: 50%; box-shadow: 0 0 0 3px var(--lantern), 0 0 30px 8px var(--lantern-glow), inset 0 0 20px rgba(255,181,71,.5);
+  animation: hot 1.2s ease-in-out infinite; }
+.hot.sq { border-radius: 16px; }
+@keyframes hot { 50% { box-shadow: 0 0 0 3px var(--lantern), 0 0 44px 14px var(--lantern-glow), inset 0 0 20px rgba(255,181,71,.5); } }
+.callout { position: absolute; padding: 8px 14px; border-radius: 12px; background: var(--lantern); color: #1d1205; font-weight: 850; font-size: 15px; white-space: nowrap;
+  box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.callout::after { content: ''; position: absolute; left: 50%; bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: var(--lantern); }
+.train-card { position: absolute; left: 50%; bottom: 76px; width: 820px; margin-left: -410px; text-align: center; }
+.train-card .k { color: var(--lantern); font-size: 12px; font-weight: 850; letter-spacing: .18em; text-transform: uppercase; }
+.train-card h1 { margin: 8px 0 8px; font-size: 34px; letter-spacing: -.035em; }
+.train-card p { margin: 0 auto; max-width: 700px; color: #c3cbdb; font-size: 17px; line-height: 1.5; }
+.train-card p b { color: #fff; }
+.steps { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); display: flex; gap: 6px; }
+.steps i { width: 30px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); }
+.steps i.d { background: rgba(255,181,71,.6); } .steps i.n { background: var(--lantern); box-shadow: 0 0 10px var(--lantern-glow); }
+.goal { display: inline-flex; gap: 10px; margin-top: 14px; padding: 8px 14px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid var(--line); font-size: 14px; font-weight: 700; color: var(--dim); }
+.goal .ok { color: var(--glass); }
+
+/* ================================================================ toast */
+.toast { position: absolute; left: 50%; top: 74px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 12px;
+  border-radius: 16px; background: linear-gradient(90deg, rgba(62,224,195,.18), rgba(16,26,48,.95)); border: 1px solid rgba(62,224,195,.45); box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+.toast .medal { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; font-size: 19px; background: rgba(62,224,195,.2); }
+.toast b { font-size: 15px; } .toast span { display: block; color: var(--dim); font-size: 12.5px; font-weight: 600; }
+.toast .plus { margin-left: 14px; color: var(--lantern); font-weight: 900; font-size: 16px; }
+
+/* prototype nav */
+#protonav { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); display: flex; gap: 6px; z-index: 10; font: 600 12px var(--ui); }
+#protonav button { padding: 5px 10px; border-radius: 8px; border: 1px solid #333; background: #111; color: #aaa; cursor: pointer; }
+#protonav button.on { color: #fff; border-color: var(--lantern); }
+</style>
+</head>
+<body>
+<div id="protonav"></div>
+<div id="stage">
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="lant" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#ff8f3a"/></linearGradient>
+    <!-- Compass rose = D-pad: the logo. Four cardinal points form the cross, north lit. -->
+    <symbol id="logo" viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="29" fill="none" stroke="url(#lant)" stroke-width="3"/>
+      <circle cx="32" cy="32" r="23" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="1.5" stroke-dasharray="2 4"/>
+      <path d="M32 6 L38 26 L58 32 L38 38 L32 58 L26 38 L6 32 L26 26 Z" fill="#e8ecf4"/>
+      <path d="M32 6 L38 26 L32 32 L26 26 Z" fill="url(#lant)"/>
+      <circle cx="32" cy="32" r="4.5" fill="#0a1020"/><circle cx="32" cy="32" r="2.2" fill="url(#lant)"/>
+    </symbol>
+    <symbol id="badge" viewBox="0 0 64 64">
+      <path d="M32 3 L56 14 V34 C56 48 45 57 32 61 C19 57 8 48 8 34 V14 Z" fill="#1b2846" stroke="url(#lant)" stroke-width="2.5"/>
+      <path d="M20 28 L32 20 L44 28 M20 36 L32 28 L44 36 M20 44 L32 36 L44 44" fill="none" stroke="url(#lant)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z" fill="currentColor"/></symbol>
+    <symbol id="i-anchor" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-1 5.8V10H8v2h3v7.9A7 7 0 0 1 5.1 14H7l-3-4-3 4h2.1A9 9 0 0 0 21 14h2l-3-4-3 4h1.9a7 7 0 0 1-5.9 5.9V12h3v-2h-3V7.8A3 3 0 0 0 12 2zm0 2a1 1 0 1 1 0 2 1 1 0 0 1 0-2z" fill="currentColor"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 2v16h12V4h-2v7l-2.5-1.5L11 11V4z" fill="currentColor"/></symbol>
+    <symbol id="i-pad" viewBox="0 0 24 24"><path d="M7 6h10a5 5 0 0 1 4.9 6l-1 5a3 3 0 0 1-5.3 1.2L14 16h-4l-1.6 2.2A3 3 0 0 1 3.1 17l-1-5A5 5 0 0 1 7 6zm1 3v2H6v2h2v2h2v-2h2v-2h-2V9zm8 1a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill="currentColor"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" fill="currentColor"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<!-- ============================================================ 1. TITLE -->
+<section class="screen on" id="s-title" data-name="Title">
+  <div class="sky"></div>
+  <svg class="sea" viewBox="0 0 1400 240" preserveAspectRatio="none">
+    <path d="M0 120 Q175 80 350 120 T700 120 T1050 120 T1400 120"/>
+    <path d="M0 160 Q175 125 350 160 T700 160 T1050 160 T1400 160"/>
+    <path d="M0 200 Q175 170 350 200 T700 200 T1050 200 T1400 200"/>
+  </svg>
+  <div class="brand"><svg width="54" height="54"><use href="#logo"/></svg><div><div class="word">Deckhand</div><div class="tag">Claude Code · Steam Deck</div></div></div>
+  <div class="rank"><svg class="badge"><use href="#badge"/></svg><div><div class="lvl">Rank 7 · Bosun</div><div class="who">Syed</div><div class="xp"><i></i></div></div></div>
+
+  <nav class="menu" id="menu">
+    <div class="mi hero focus"><svg class="ico"><use href="#i-play"/></svg><div class="tx">Continue<span class="sub">space-game · Claude finished a task 12 min ago</span></div></div>
+    <div class="mi"><svg class="ico"><use href="#i-mic"/></svg><div class="tx">New voyage</div><span class="pill">SAY IT</span></div>
+    <div class="mi"><svg class="ico"><use href="#i-anchor"/></svg><div class="tx">Harbor</div></div>
+    <div class="mi"><svg class="ico"><use href="#i-book"/></svg><div class="tx">Logbook</div></div>
+    <div class="mi"><svg class="ico"><use href="#i-pad"/></svg><div class="tx">Training</div></div>
+    <div class="mi"><svg class="ico"><use href="#i-gear"/></svg><div class="tx">Settings</div></div>
+  </nav>
+
+  <aside class="peek">
+    <div class="art"><svg viewBox="0 0 64 64"><use href="#logo"/></svg>
+      <div class="proj"><span>~/Projects</span><b>space-game</b></div></div>
+    <div class="body">
+      <div class="row"><span class="chip"><span class="dot"></span>Claude is idle · task done</span><span class="chip">⎇ feat/enemies</span><span class="chip">3 files changed</span></div>
+      <div class="last"><div class="k">Last order</div><p><span class="q">“</span>Add an enemy spawner that ramps up every wave, and write tests for it.<span class="q">”</span></p></div>
+      <div class="last"><div class="k">Claude’s report</div><p>Added <b>EnemySpawner</b> with wave scaling, 6 tests passing. Ready to commit.</p></div>
+      <div class="mini-stats"><div class="ms"><b>14</b><span>orders today</span></div><div class="ms"><b>6/6</b><span>tests passing</span></div><div class="ms"><b>2</b><span>open sessions</span></div></div>
+    </div>
+  </aside>
+
+  <div class="hints"><div class="left"><span class="g trig">R2</span> Hold anywhere to speak · “open dotfiles”, “new project called…”</div>
+    <div class="right"><span class="hint"><span class="g">A</span>Select</span><span class="hint"><span class="g">Y</span>Quick commit</span><span class="hint"><span class="g">B</span>Quit</span></div></div>
+</section>
+
+<!-- ============================================================ 2. AT SEA + DECISION -->
+<section class="screen" id="s-session" data-name="Decision">
+  <div class="topbar">
+    <svg width="30" height="30"><use href="#logo"/></svg>
+    <div class="tab on"><span class="dot ask"></span>space-game</div>
+    <div class="tab"><span class="dot idle"></span>dotfiles</div>
+    <span class="g sq dark" style="margin-left:2px">L1</span><span class="g sq dark">R1</span>
+    <div class="state ask"><span class="dot" style="background:var(--lantern);box-shadow:0 0 10px var(--lantern)"></span>Claude needs your call</div>
+  </div>
+  <div class="term">
+    <div><span class="u">›</span> <span class="h">Add an enemy spawner that ramps up every wave, and write tests for it.</span></div><br>
+    <div class="m">● Read src/game/world.ts (212 lines)</div>
+    <div class="m">● Read src/game/enemy.ts (88 lines)</div>
+    <div><span class="ok">●</span> I’ll add a spawner that scales count and speed per wave.</div><br>
+    <div class="h">  src/game/spawner.ts</div>
+    <div class="add">  + export class EnemySpawner {</div>
+    <div class="add">  +   constructor(private world: World, private base = 3) {}</div>
+    <div class="add">  +   countFor(wave: number) { return Math.round(this.base * 1.35 ** wave); }</div>
+  </div>
+  <div class="ask-veil"></div>
+  <div class="decision">
+    <div class="k"><span class="dot" style="background:var(--lantern);box-shadow:0 0 10px var(--lantern)"></span>Claude needs your call</div>
+    <h2>Create src/game/spawner.ts?</h2>
+    <div class="what">+ 64 lines · new file · src/game/spawner.ts</div>
+    <div class="choices">
+      <div class="choice focus"><span class="g">A</span>Yes</div>
+      <div class="choice"><span class="g">Y</span>Yes, and don’t ask again this session<small>edits only</small></div>
+      <div class="choice"><span class="g">B</span>No<small>hold <b>R2</b> to say what to do instead</small></div>
+    </div>
+  </div>
+  <div class="hints"><div class="left"><span class="g sq dark">RS</span> Scroll the diff · <span class="g sq dark">X</span> Full view</div>
+    <div class="right"><span class="hint"><span class="g">A</span>Yes</span><span class="hint"><span class="g">Y</span>Always</span><span class="hint"><span class="g">B</span>No</span><span class="hint"><span class="g trig">R2</span>Say instead</span></div></div>
+</section>
+
+<!-- ============================================================ 3. VOICE -->
+<section class="screen" id="s-voice" data-name="Voice">
+  <div class="topbar"><svg width="30" height="30"><use href="#logo"/></svg><div class="tab on"><span class="dot"></span>space-game</div>
+    <div class="state" style="background:rgba(255,107,94,.14);border-color:rgba(255,107,94,.45);color:#ffc9c2"><span class="dot" style="background:var(--coral);box-shadow:0 0 10px var(--coral)"></span>Listening</div></div>
+  <div class="voice-wrap"><div>
+    <div class="orb"><div class="ring"></div><div class="ring"></div><div class="ring"></div><div class="core"><svg viewBox="0 0 24 24"><use href="#i-mic"/></svg></div></div>
+    <div class="vstate">Listening · release R2 when done</div>
+    <div class="bars" id="bars"></div>
+    <div class="transcript">Now make the boss wave every tenth round and give it a health bar<span class="cursor"></span></div>
+  </div></div>
+  <div class="hints"><div class="left">Transcribed on your Deck · nothing leaves it until you send</div>
+    <div class="right"><span class="hint"><span class="g">A</span>Send</span><span class="hint"><span class="g">Y</span>Redo</span><span class="hint"><span class="g">X</span>Save to wheel</span><span class="hint"><span class="g">B</span>Cancel</span></div></div>
+</section>
+
+<!-- ============================================================ 4. WHEEL -->
+<section class="screen" id="s-wheel" data-name="Wheel">
+  <div class="topbar"><svg width="30" height="30"><use href="#logo"/></svg><div class="tab on"><span class="dot"></span>space-game</div><div class="state"><span class="dot" style="background:var(--glass)"></span>Ready</div></div>
+  <div class="wheel-wrap"><div class="wheel" id="wheel"></div></div>
+  <div class="hints"><div class="left"><span class="g trig">L2</span> Hold · tilt <span class="g sq dark">LS</span> · release to send</div>
+    <div class="right"><span class="hint"><span class="g">B</span>Cancel</span><span class="hint"><span class="g trig">R2</span>Speak instead</span></div></div>
+</section>
+
+<!-- ============================================================ 5. LOGBOOK -->
+<section class="screen" id="s-log" data-name="Logbook">
+  <div class="sky"></div>
+  <div class="page-title"><div class="k">Logbook</div><h1>Your voyages</h1></div>
+  <div class="career">
+    <svg class="big-badge"><use href="#badge"/></svg>
+    <h2>Bosun</h2><div class="lv">Rank 7 of 12</div>
+    <div class="xp"><i></i></div><div class="xpn"><span>1,860 XP</span><span>3,000 to First Mate</span></div>
+    <div class="stats">
+      <div class="ms"><b>212</b><span>orders spoken</span></div><div class="ms"><b>47</b><span>tasks finished</span></div>
+      <div class="ms"><b>31</b><span>commits shipped</span></div><div class="ms"><b>94%</b><span>voice accuracy</span></div>
+    </div>
+    <div class="ladder"><span class="on">Deckhand</span><span class="on">Bosun</span><span>Mate</span><span>Captain</span><span>Admiral</span></div>
+  </div>
+  <div class="achv">
+    <div class="ach focus"><div class="medal">🎙️</div><b>First words</b><span>Gave Claude an order by voice.</span></div>
+    <div class="ach"><div class="medal">⚓</div><b>Land ho</b><span>Shipped your first commit from the Deck.</span></div>
+    <div class="ach"><div class="medal">🧪</div><b>Shipshape</b><span>A task ended with every test passing.</span></div>
+    <div class="ach"><div class="medal">🧭</div><b>Navigator</b><span>Asked Claude to plan before building.</span></div>
+    <div class="ach locked"><div class="medal">🛟</div><b>Steady hands</b><span>Review 25 of Claude’s changes.</span><div class="prog"><i style="width:56%"></i></div></div>
+    <div class="ach locked"><div class="medal">🏴‍☠️</div><b>Fleet admiral</b><span>Run 3 sessions at once.</span><div class="prog"><i style="width:66%"></i></div></div>
+    <div class="ach locked"><div class="medal">🌊</div><b>Deep water</b><span>Finish a task that touched 10+ files.</span><div class="prog"><i style="width:20%"></i></div></div>
+    <div class="ach locked"><div class="medal">🗺️</div><b>New world</b><span>Start 5 projects by voice.</span><div class="prog"><i style="width:40%"></i></div></div>
+    <div class="ach locked"><div class="medal">🔭</div><b>Lookout</b><span>Ask Claude to review your code.</span><div class="prog"><i style="width:0%"></i></div></div>
+  </div>
+  <div class="hints"><div class="left">No streaks, no nagging. XP comes from finishing real work.</div>
+    <div class="right"><span class="hint"><span class="g">A</span>Details</span><span class="hint"><span class="g">B</span>Back</span></div></div>
+</section>
+
+<!-- ============================================================ 6. TRAINING -->
+<section class="screen" id="s-train" data-name="Training">
+  <div class="steps"><i class="d"></i><i class="d"></i><i class="d"></i><i class="n"></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="train-deck" id="trainDeck"><img src="../src/renderer/img/steamdeck-front.svg" alt="" /></div>
+  <div class="train-card">
+    <div class="k">Training · 4 of 9</div>
+    <h1>Scroll the conversation</h1>
+    <p>The <b>right stick</b> scrolls Claude’s output, so you can read back what it did. <b>Push it up or down.</b></p>
+    <div class="goal"><span class="ok">↑ ✓</span><span>↓</span></div>
+  </div>
+  <div class="hints"><div class="left">Tap any control on the picture to try it</div>
+    <div class="right"><span class="hint"><span class="g sq">L1</span>Back</span><span class="hint"><span class="g sq">R1</span>Skip</span><span class="hint"><span class="g">☰</span>Finish training</span></div></div>
+</section>
+
+<!-- shared achievement toast (shown on session screen) -->
+</div>
+
+<script>
+// ---------------------------------------------------------------- prototype plumbing
+const stage = document.getElementById('stage');
+const fit = () => { const s = Math.min(innerWidth / 1280, innerHeight / 800); stage.style.transform = `scale(${s})`; };
+addEventListener('resize', fit); fit();
+const screens = [...document.querySelectorAll('.screen')];
+const nav = document.getElementById('protonav');
+let cur = 0;
+function show(i) { cur = (i + screens.length) % screens.length; screens.forEach((s, j) => s.classList.toggle('on', j === cur)); [...nav.children].forEach((b, j) => b.classList.toggle('on', j === cur)); }
+screens.forEach((s, i) => { const b = document.createElement('button'); b.textContent = `${i + 1} ${s.dataset.name}`; b.onclick = () => show(i); nav.append(b); });
+const q = new URLSearchParams(location.search).get('s'); show(q ? +q - 1 : 0);
+if (new URLSearchParams(location.search).has('clean')) nav.remove();
+addEventListener('keydown', (e) => {
+  if (/^[1-9]$/.test(e.key)) show(+e.key - 1);
+  if (cur === 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    const items = [...document.querySelectorAll('#menu .mi')]; let f = items.findIndex((x) => x.classList.contains('focus'));
+    f = (f + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items.forEach((x, j) => x.classList.toggle('focus', j === f));
+  }
+});
+
+// voice bars
+document.getElementById('bars').innerHTML = Array.from({ length: 36 }, (_, i) => `<i style="animation-delay:${(i * 97) % 900}ms;animation-duration:${600 + ((i * 53) % 500)}ms"></i>`).join('');
+
+// wheel
+(function () {
+  const items = [['Continue', 'Keep going'], ['Run tests', 'Fix failures'], ['Explain', 'What changed?'], ['Review', 'Find bugs'], ['Commit', 'Message for me'], ['Plan first', 'No code yet'], ['Simplify', 'Clean it up'], ['Status', 'Where are we?']];
+  const W = 560, C = W / 2, R1 = 270, R0 = 120, n = items.length, sel = 1;
+  let svg = `<svg viewBox="0 0 ${W} ${W}"><defs><radialGradient id="wg" cx=".5" cy=".5" r=".5"><stop offset=".45" stop-color="#ffb547" stop-opacity=".0"/><stop offset="1" stop-color="#ffb547" stop-opacity=".45"/></radialGradient></defs>`;
+  items.forEach((_, i) => {
+    const a0 = (i - .5) / n * 2 * Math.PI - Math.PI / 2 + 0.012, a1 = (i + .5) / n * 2 * Math.PI - Math.PI / 2 - 0.012;
+    const p = (r, a) => `${C + r * Math.cos(a)} ${C + r * Math.sin(a)}`;
+    svg += `<path d="M${p(R0, a0)} L${p(R1, a0)} A${R1} ${R1} 0 0 1 ${p(R1, a1)} L${p(R0, a1)} A${R0} ${R0} 0 0 0 ${p(R0, a0)} Z" fill="${i === sel ? 'rgba(255,181,71,.24)' : 'rgba(16,26,48,.88)'}" stroke="${i === sel ? '#ffb547' : 'rgba(150,175,220,.18)'}" stroke-width="${i === sel ? 2.5 : 1.2}"/>`;
+  });
+  svg += `<circle cx="${C}" cy="${C}" r="${R0 - 8}" fill="rgba(8,13,26,.95)" stroke="rgba(150,175,220,.18)"/></svg>`;
+  const el = document.getElementById('wheel'); el.innerHTML = svg;
+  items.forEach(([t, s], i) => {
+    const a = i / n * 2 * Math.PI - Math.PI / 2, r = (R0 + R1) / 2;
+    el.insertAdjacentHTML('beforeend', `<div class="lbl ${i === sel ? 'sel' : ''}" style="left:${C + r * Math.cos(a)}px;top:${C + r * Math.sin(a) + 10}px"><small>${s}</small>${t}</div>`);
+  });
+  el.insertAdjacentHTML('beforeend', `<div class="center"><b>Run tests</b><span>“Run the tests and fix anything that fails.”</span></div>`);
+})();
+
+// training hotspots, in the coordinates of Valve's steamdeck-front.svg (1024 × 414)
+(function () {
+  const deck = document.getElementById('trainDeck'), k = 1000 / 1024;
+  const h = { x: 853.4, y: 92, r: 50 };
+  deck.insertAdjacentHTML('beforeend', `<div class="hot" style="left:${(h.x - h.r) * k}px;top:${(h.y - h.r) * k}px;width:${2 * h.r * k}px;height:${2 * h.r * k}px"></div>`);
+  deck.insertAdjacentHTML('beforeend', `<div class="callout" style="left:${h.x * k}px;top:${(h.y - h.r) * k - 54}px;transform:translateX(-50%)">Right stick · scroll</div>`);
+})();
+</script>
+</body>
+</html>

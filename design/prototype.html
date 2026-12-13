@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Deckhand — terminal-first prototype (Zed One Dark)</title>
+<link rel="stylesheet" href="/vendor/fonts/lilex/index.css" />
+<link rel="stylesheet" href="/vendor/fonts/ibm-plex-sans/index.css" />
+<link rel="stylesheet" href="/vendor/fonts/ibm-plex-sans/500.css" />
+<link rel="stylesheet" href="/vendor/fonts/ibm-plex-sans/600.css" />
+<style>
+/* Colours are Zed's built-in "One Dark" (assets/themes/one/one.json). Fonts are Zed's
+   defaults: Lilex (buffer) and IBM Plex Sans (UI). Flat, 1px borders, no gradients. */
+:root {
+  --chrome: #3b414d; --surface: #2f343e; --editor: #282c33; --term: #21252b;
+  --border: #464b57; --border-2: #363c46; --focus: #47679e;
+  --hover: #363c46; --selected: #454a56; --sel: #74ade83d;
+  --text: #dce0e5; --muted: #a9afbc; --faint: #878a98; --line-no: #4e5a5f;
+  --accent: #74ade8; --green: #a1c181; --yellow: #dec184; --red: #d07277; --magenta: #c678dd; --cyan: #56b6c2;
+  --mono: 'Lilex Variable', Lilex, monospace; --sans: 'IBM Plex Sans', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+body { display: grid; place-items: center; color: var(--text); font: 15px var(--mono); }
+#stage { width: 1280px; height: 800px; position: relative; overflow: hidden; transform-origin: center; background: var(--editor); }
+.screen { position: absolute; inset: 0; display: none; }
+.screen.on { display: block; }
+
+/* ---------- editor chrome: title bar + status bar ---------- */
+.titlebar { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; gap: 14px; padding: 0 14px;
+  background: var(--chrome); border-bottom: 1px solid var(--border); font-size: 14px; }
+.titlebar .app { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.titlebar .crumb { color: var(--muted); } .titlebar .crumb b { color: var(--text); font-weight: 600; }
+.titlebar .right { margin-left: auto; display: flex; gap: 16px; color: var(--muted); }
+.titlebar .right .ok { color: var(--green); }
+.tabs { position: absolute; left: 0; right: 0; top: 44px; height: 40px; display: flex; background: var(--surface); border-bottom: 1px solid var(--border); }
+.tab { display: flex; align-items: center; gap: 9px; padding: 0 18px; border-right: 1px solid var(--border); color: var(--muted); font-size: 14px; }
+.tab.on { background: var(--editor); color: var(--text); box-shadow: inset 0 2px 0 var(--accent); margin-bottom: -1px; }
+.tab .k { margin-left: 4px; }
+.status { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; display: flex; align-items: center; gap: 20px; padding: 0 14px;
+  background: var(--chrome); border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+.status .r { margin-left: auto; display: flex; gap: 18px; }
+.status .hint { display: flex; align-items: center; gap: 7px; color: var(--text); }
+.st-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 6px; vertical-align: 1px; }
+
+/* keycaps (Zed keybinding style) */
+.k { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 4px; background: var(--surface);
+  border: 1px solid var(--border); color: var(--text); font: 600 12px var(--mono); }
+.k.round { border-radius: 11px; }
+
+/* ---------- 1. HOME ---------- */
+.home-list { position: absolute; left: 0; top: 44px; bottom: 40px; width: 430px; background: var(--surface); border-right: 1px solid var(--border); padding: 14px 0; }
+.sect { padding: 14px 18px 6px; color: var(--faint); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.row { position: relative; display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 18px; font-size: 16px; color: var(--text); }
+.row .dim { color: var(--faint); font-size: 13px; }
+.row .end { margin-left: auto; display: flex; gap: 8px; align-items: center; color: var(--faint); font-size: 13px; }
+.row.focus { background: var(--sel); box-shadow: inset 0 0 0 1px var(--focus); }
+.row.focus::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+.badge { padding: 1px 7px; border-radius: 4px; font-size: 12px; border: 1px solid var(--border); }
+.badge.y { color: var(--yellow); border-color: #6b5f3a; } .badge.g { color: var(--green); border-color: #4c5e3c; } .badge.b { color: var(--accent); border-color: var(--focus); }
+.dotc { width: 8px; height: 8px; border-radius: 50%; flex: none; } .dotc.g { background: var(--green); } .dotc.y { background: var(--yellow); } .dotc.n { background: var(--line-no); }
+
+.home-main { position: absolute; left: 430px; right: 0; top: 44px; bottom: 40px; padding: 22px 28px; overflow: hidden; }
+.h1 { font-size: 26px; font-weight: 700; }
+.h1 .dim { color: var(--faint); font-weight: 400; font-size: 15px; margin-left: 10px; }
+.kv { display: grid; grid-template-columns: 150px 1fr; gap: 10px 18px; margin-top: 18px; font-size: 15px; }
+.kv .key { color: var(--faint); }
+.kv .val.prose { font-family: var(--sans); font-size: 16px; line-height: 1.45; }
+.kv code { color: var(--yellow); }
+.files { margin-top: 18px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.files .fh { display: flex; padding: 9px 14px; background: var(--surface); border-bottom: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+.files .fh span:last-child { margin-left: auto; }
+.files .f { display: flex; gap: 14px; padding: 8px 14px; border-bottom: 1px solid var(--border-2); font-size: 14.5px; }
+.files .f:last-child { border-bottom: 0; }
+.files .f .n { margin-left: auto; }
+.A { color: var(--green); } .M { color: var(--yellow); } .D { color: var(--red); } .p { color: var(--green); } .m { color: var(--red); }
+.actions { position: absolute; left: 28px; right: 28px; bottom: 20px; display: flex; gap: 10px; }
+.btn { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px 0 9px; border-radius: 5px; background: var(--surface); border: 1px solid var(--border); font-size: 14px; }
+.btn.primary { border-color: var(--focus); background: var(--sel); }
+
+/* ---------- 2. SESSION + ASK ---------- */
+.term { position: absolute; left: 0; right: 0; top: 84px; bottom: 40px; padding: 16px 22px 16px 22px; background: var(--term); font: 15.5px/1.6 var(--mono); color: #abb2bf; overflow: hidden; }
+.term .you { color: var(--accent); } .term .b { color: var(--text); font-weight: 700; } .term .f { color: var(--line-no); }
+.term .g { color: #98c379; } .term .y { color: #e5c07b; } .term .c { color: #56b6c2; }
+.scrollbar { position: absolute; right: 6px; top: 96px; width: 6px; height: 120px; border-radius: 3px; background: #4e5a5f88; }
+.dim-all { position: absolute; inset: 84px 0 40px; background: rgba(20,22,27,.55); }
+.palette { position: absolute; left: 50%; top: 150px; width: 760px; margin-left: -380px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 20px 50px rgba(0,0,0,.45); overflow: hidden; }
+.palette .ph { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--border); font-size: 15px; }
+.palette .ph .t { color: var(--yellow); }
+.palette .ph .r { margin-left: auto; color: var(--faint); font-size: 13px; }
+.palette .q { padding: 16px 18px 6px; font: 600 20px var(--sans); }
+.palette pre { margin: 10px 18px 6px; padding: 10px 12px; border: 1px solid var(--border-2); border-radius: 5px; background: var(--editor); font: 14px/1.55 var(--mono); color: #abb2bf; }
+.palette pre .ln { color: var(--line-no); display: inline-block; width: 28px; }
+.opt { position: relative; display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 18px; font-size: 16px; }
+.opt .end { margin-left: auto; color: var(--faint); font-size: 13px; }
+.opt.focus { background: var(--sel); }
+.opt.focus::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+.palette .foot { margin-top: 6px; padding: 10px 18px; border-top: 1px solid var(--border); color: var(--faint); font-size: 13px; display: flex; gap: 16px; }
+
+/* ---------- 3. VOICE ---------- */
+.voice { position: absolute; left: 50%; bottom: 64px; width: 860px; margin-left: -430px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,.45); }
+.voice .vh { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.rec { color: var(--red); font-weight: 700; animation: blink 1s infinite; } @keyframes blink { 50% { opacity: .35; } }
+.meter { font-size: 18px; letter-spacing: 1px; color: var(--accent); }
+.voice .vh .r { margin-left: auto; color: var(--faint); }
+.voice .vt { padding: 16px 18px; font: 500 21px/1.45 var(--sans); }
+.voice .vt .caret { display: inline-block; width: 10px; height: 22px; background: var(--accent); vertical-align: -3px; animation: blink 1s infinite; }
+.voice .vf { display: flex; gap: 18px; padding: 10px 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+.voice .vf span { display: flex; align-items: center; gap: 7px; color: var(--text); }
+
+/* ---------- 4. TRACKPAD RING ---------- */
+.ringwrap { position: absolute; right: 60px; top: 150px; width: 470px; height: 470px; }
+.ringwrap svg { position: absolute; inset: 0; }
+.rl { position: absolute; width: 130px; margin: -22px 0 0 -65px; text-align: center; font-size: 14px; color: var(--text); }
+.rl small { display: block; color: var(--faint); font-size: 11px; }
+.rl.sel { color: #fff; } .rl.sel small { color: var(--accent); }
+.ringc { position: absolute; left: 50%; top: 50%; width: 170px; margin: -44px 0 0 -85px; text-align: center; }
+.ringc b { display: block; font-size: 18px; color: var(--accent); }
+.ringc span { display: block; margin-top: 6px; color: var(--muted); font: 13px/1.4 var(--sans); }
+.ringtag { position: absolute; right: 60px; top: 108px; width: 470px; text-align: center; color: var(--faint); font-size: 13px; }
+
+/* circular-scroll indicator (left pad) */
+.spin { position: absolute; left: 30px; bottom: 60px; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; font-size: 13px; color: var(--muted); }
+.spin svg { width: 46px; height: 46px; }
+
+/* ---------- 5. CHANGES ---------- */
+.git { position: absolute; left: 0; top: 84px; bottom: 40px; width: 330px; background: var(--surface); border-right: 1px solid var(--border); }
+.gf { position: relative; display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 16px; font-size: 14.5px; }
+.gf .dir { color: var(--faint); font-size: 12.5px; }
+.gf .n { margin-left: auto; font-size: 13px; }
+.gf.focus { background: var(--sel); } .gf.focus::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+.gsum { position: absolute; left: 14px; right: 14px; bottom: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 6px; font: 14px/1.45 var(--sans); color: var(--muted); }
+.gsum b { display: block; font: 600 12px var(--mono); letter-spacing: .06em; color: var(--faint); text-transform: uppercase; margin-bottom: 4px; }
+.diff { position: absolute; left: 330px; right: 0; top: 84px; bottom: 40px; font: 15px/1.65 var(--mono); padding-top: 8px; overflow: hidden; }
+.dl { display: flex; white-space: pre; }
+.dl .no { width: 56px; padding-right: 14px; text-align: right; color: var(--line-no); flex: none; }
+.dl .gut { width: 4px; flex: none; margin-right: 12px; }
+.dl.add .gut { background: var(--green); } .dl.add { background: #a1c1810f; }
+.dl.del .gut { background: var(--red); } .dl.del { background: #d072770f; }
+.dl.cur { background: #2f343e; }
+.hunk { color: var(--faint); padding: 6px 0 6px 72px; }
+.kw { color: #c678dd; } .fn { color: #61afef; } .str { color: #98c379; } .num { color: #d19a66; } .cm { color: #5c6370; font-style: italic; } .ty { color: #e5c07b; }
+
+/* ---------- 6. CONTROLS MAP ---------- */
+.map { position: absolute; left: 50%; top: 170px; width: 660px; height: 267px; margin-left: -330px; }
+.map img { width: 100%; height: 100%; opacity: .5; }
+.callout { position: absolute; font-size: 13.5px; white-space: nowrap; }
+.callout b { color: var(--accent); font-weight: 700; }
+.callout .d { color: var(--muted); }
+.lead { position: absolute; border-top: 1px solid var(--focus); }
+.pin { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px #74ade840; }
+.maptitle { position: absolute; left: 28px; top: 62px; font-size: 22px; font-weight: 700; }
+.maptitle span { display: block; margin-top: 4px; color: var(--faint); font: 14px var(--sans); }
+.back4 { position: absolute; left: 50%; bottom: 58px; width: 1000px; margin-left: -500px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.back4 div { padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-size: 13.5px; }
+.back4 b { color: var(--accent); margin-right: 6px; }
+.back4 span { color: var(--muted); }
+
+#protonav { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); display: flex; gap: 6px; z-index: 10; font: 600 12px var(--mono); }
+#protonav button { padding: 5px 10px; border-radius: 6px; border: 1px solid #333; background: #111; color: #aaa; cursor: pointer; font: inherit; }
+#protonav button.on { color: #fff; border-color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="protonav"></div>
+<div id="stage">
+
+<!-- ======================================================== 1. HOME -->
+<section class="screen on" data-name="Home">
+  <div class="titlebar"><span class="app">▍deckhand</span><span class="crumb">~/Projects/<b>space-game</b> · ⎇ feat/enemies</span>
+    <div class="right"><span class="ok">● claude 2.1.346</span><span>voice: whisper-base</span><span>pad: direct</span><span>81%</span><span>16:29</span></div></div>
+  <div class="home-list">
+    <div class="sect">Sessions</div>
+    <div class="row focus"><span class="dotc g"></span>space-game<span class="end"><span class="badge g">done</span><span class="k round">A</span></span></div>
+    <div class="row"><span class="dotc y"></span>dotfiles<span class="end"><span class="badge y">needs you</span></span></div>
+    <div class="sect">Projects</div>
+    <div class="row"><span class="dotc n"></span>deckhand<span class="end">2h</span></div>
+    <div class="row"><span class="dotc n"></span>website<span class="end">1d</span></div>
+    <div class="row"><span class="dotc n"></span>api-server<span class="end">3d</span></div>
+    <div class="row"><span class="dotc n"></span>notes<span class="end">6d</span></div>
+    <div class="sect">Actions</div>
+    <div class="row">+ new project<span class="end">say its name <span class="k">R4</span></span></div>
+    <div class="row">› shell<span class="end"><span class="k round">X</span></span></div>
+    <div class="row">? controls<span class="end"><span class="k">⧉</span></span></div>
+    <div class="row">⚙ settings</div>
+  </div>
+  <div class="home-main">
+    <div class="h1">space-game<span class="dim">idle · finished 12 min ago</span></div>
+    <div class="kv">
+      <div class="key">you asked</div><div class="val prose">Add an enemy spawner that ramps up every wave, and write tests for it.</div>
+      <div class="key">claude did</div><div class="val prose">Added <code>EnemySpawner</code> with per-wave scaling. 6 new tests, all passing.</div>
+      <div class="key">tests</div><div class="val"><span class="p">✓ 6 passed</span> <span style="color:var(--faint)">· 1.4s</span></div>
+    </div>
+    <div class="files">
+      <div class="fh"><span>uncommitted · 3 files</span><span><span class="p">+118</span> <span class="m">−9</span></span></div>
+      <div class="f"><span class="A">A</span>src/game/spawner.ts<span class="n p">+64</span></div>
+      <div class="f"><span class="A">A</span>test/spawner.test.ts<span class="n p">+41</span></div>
+      <div class="f"><span class="M">M</span>src/game/world.ts<span class="n"><span class="p">+13</span> <span class="m">−9</span></span></div>
+    </div>
+    <div class="actions">
+      <span class="btn primary"><span class="k round">A</span>resume</span>
+      <span class="btn"><span class="k">L5</span>review changes</span>
+      <span class="btn"><span class="k round">Y</span>commit</span>
+      <span class="btn"><span class="k">R4</span>speak</span>
+    </div>
+  </div>
+  <div class="status"><span><span class="st-dot"></span>2 sessions</span><span>1 needs you</span>
+    <div class="r"><span class="hint"><span class="k">✚</span>move</span><span class="hint"><span class="k round">A</span>open</span><span class="hint"><span class="k round">Y</span>commit</span><span class="hint"><span class="k">R4</span>talk</span><span class="hint"><span class="k">☰</span>menu</span></div></div>
+</section>
+
+<!-- ======================================================== 2. SESSION + ASK -->
+<section class="screen" data-name="Claude asks">
+  <div class="titlebar"><span class="app">▍deckhand</span><span class="crumb">~/Projects/<b>space-game</b> · ⎇ feat/enemies</span>
+    <div class="right"><span style="color:var(--yellow)">● waiting for you</span><span>81%</span><span>16:29</span></div></div>
+  <div class="tabs"><div class="tab on"><span class="dotc y"></span>space-game</div><div class="tab"><span class="dotc g"></span>dotfiles</div><div class="tab" style="border:0"><span class="k">L1</span><span class="k">R1</span></div></div>
+  <div class="term">
+    <div><span class="you">&gt;</span> <span class="b">Add an enemy spawner that ramps up every wave, and write tests for it.</span></div><br>
+    <div><span class="g">⏺</span> Read(<span class="c">src/game/world.ts</span>)</div><div class="f">  ⎿ Read 212 lines</div>
+    <div><span class="g">⏺</span> Read(<span class="c">src/game/enemy.ts</span>)</div><div class="f">  ⎿ Read 88 lines</div>
+    <div><span class="g">⏺</span> I'll add a spawner that scales enemy count and speed per wave, then test it.</div><br>
+    <div><span class="y">⏺</span> Write(<span class="c">src/game/spawner.ts</span>)</div>
+  </div>
+  <div class="dim-all"></div>
+  <div class="palette">
+    <div class="ph"><span class="t">● permission</span>Write(src/game/spawner.ts)<span class="r">new file · 64 lines</span></div>
+    <div class="q">Create src/game/spawner.ts?</div>
+    <pre><span class="ln">1</span><span class="kw">import</span> { World } <span class="kw">from</span> <span class="str">'./world'</span>;
+<span class="ln">2</span><span class="kw">export class</span> <span class="ty">EnemySpawner</span> {
+<span class="ln">3</span>  <span class="fn">countFor</span>(wave: <span class="ty">number</span>) { <span class="kw">return</span> Math.<span class="fn">round</span>(<span class="kw">this</span>.base * <span class="num">1.35</span> ** wave); }
+<span class="ln" style="color:var(--faint)">…</span><span style="color:var(--faint)">61 more lines · RS or left pad to scroll</span></pre>
+    <div class="opt focus"><span class="k round">A</span>Yes</div>
+    <div class="opt"><span class="k round">Y</span>Yes, allow all edits this session<span class="end">shift+tab in Claude Code</span></div>
+    <div class="opt"><span class="k round">B</span>No, and tell Claude what to do instead<span class="end">hold R4 to say it</span></div>
+    <div class="foot"><span>options are read from Claude Code's own prompt</span><span style="margin-left:auto">✚ move · A pick</span></div>
+  </div>
+  <div class="status"><span style="color:var(--yellow)">● space-game needs you</span><div class="r"><span class="hint"><span class="k round">A</span>yes</span><span class="hint"><span class="k round">Y</span>always</span><span class="hint"><span class="k round">B</span>no</span><span class="hint"><span class="k">R4</span>say instead</span></div></div>
+</section>
+
+<!-- ======================================================== 3. VOICE -->
+<section class="screen" data-name="Voice">
+  <div class="titlebar"><span class="app">▍deckhand</span><span class="crumb">~/Projects/<b>space-game</b></span><div class="right"><span>16:30</span></div></div>
+  <div class="tabs"><div class="tab on"><span class="dotc g"></span>space-game</div><div class="tab"><span class="dotc g"></span>dotfiles</div></div>
+  <div class="term">
+    <div><span class="g">⏺</span> All 6 spawner tests pass. The spawner is wired into <span class="c">World.tick()</span>.</div><br>
+    <div class="f">────────────────────────────────────────────────────────────────────────</div>
+    <div><span class="you">&gt;</span> <span style="color:var(--faint)">listening…</span></div>
+  </div>
+  <div class="voice">
+    <div class="vh"><span class="rec">● REC</span><span class="meter">▂▃▅▇▆▃▅▇█▆▄▂▃▅▆▄▂</span><span class="r">whisper-base.en · on-device · 3.2s</span></div>
+    <div class="vt">Now make every tenth wave a boss wave, and give the boss a health bar<span class="caret"></span></div>
+    <div class="vf"><span><span class="k round">A</span>send</span><span><span class="k round">Y</span>redo</span><span><span class="k round">X</span>save to ring</span><span><span class="k round">B</span>discard</span><span style="margin-left:auto;color:var(--faint)">release R4 / R2 to stop</span></div>
+  </div>
+  <div class="status"><span class="rec">● recording</span><div class="r"><span>nothing is sent until you press A</span></div></div>
+</section>
+
+<!-- ======================================================== 4. TRACKPADS -->
+<section class="screen" data-name="Trackpads">
+  <div class="titlebar"><span class="app">▍deckhand</span><span class="crumb">~/Projects/<b>space-game</b></span><div class="right"><span>16:31</span></div></div>
+  <div class="tabs"><div class="tab on"><span class="dotc g"></span>space-game</div><div class="tab"><span class="dotc g"></span>dotfiles</div></div>
+  <div class="term" style="right:560px">
+    <div><span class="you">&gt;</span> <span class="b">Run the tests and fix anything that fails.</span></div><br>
+    <div><span class="g">⏺</span> Bash(<span class="c">npm test</span>)</div><div class="f">  ⎿ 14 passed, 1 failed</div>
+    <div><span class="g">⏺</span> The boss health bar test fails because <span class="c">Boss.hp</span> starts at 0.</div>
+    <div><span class="y">⏺</span> Update(<span class="c">src/game/boss.ts</span>)</div>
+    <div class="f">  ⎿ Updated with 1 addition and 1 removal</div>
+    <div><span class="g">⏺</span> Bash(<span class="c">npm test</span>)</div><div class="f">  ⎿ 15 passed</div>
+  </div>
+  <div class="scrollbar" style="right:566px;top:150px"></div>
+  <div class="ringtag">RIGHT TRACKPAD · touch to show · slide · click to send</div>
+  <div class="ringwrap" id="ring"></div>
+  <div class="spin"><svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="19" fill="none" stroke="#464b57" stroke-width="3"/><path d="M23 4 A19 19 0 0 1 41 18" fill="none" stroke="#74ade8" stroke-width="3" stroke-linecap="round"/><path d="M38 12 l3 6 -6 1" fill="none" stroke="#74ade8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><b style="color:var(--text)">LEFT TRACKPAD</b><br>circle ↻ scroll down · ↺ up · click: jump to latest</div></div>
+  <div class="status"><span>scroll: line 214 / 380</span><div class="r"><span class="hint"><span class="k">LP</span>scroll</span><span class="hint"><span class="k">RP</span>actions</span><span class="hint"><span class="k">RS</span>fast scroll</span></div></div>
+</section>
+
+<!-- ======================================================== 5. CHANGES -->
+<section class="screen" data-name="Changes">
+  <div class="titlebar"><span class="app">▍deckhand</span><span class="crumb">~/Projects/<b>space-game</b> · changes</span><div class="right"><span><span class="p">+118</span> <span class="m">−9</span></span><span>16:32</span></div></div>
+  <div class="tabs"><div class="tab on">src/game/spawner.ts</div><div class="tab">test/spawner.test.ts</div><div class="tab">src/game/world.ts</div></div>
+  <div class="git">
+    <div class="sect">Uncommitted · 3</div>
+    <div class="gf focus"><span class="A">A</span>spawner.ts <span class="dir">src/game</span><span class="n p">+64</span></div>
+    <div class="gf"><span class="A">A</span>spawner.test.ts <span class="dir">test</span><span class="n p">+41</span></div>
+    <div class="gf"><span class="M">M</span>world.ts <span class="dir">src/game</span><span class="n"><span class="p">+13</span> <span class="m">−9</span></span></div>
+    <div class="gsum"><b>claude's summary</b>Added EnemySpawner with per-wave scaling; World.tick() now advances it each frame.</div>
+  </div>
+  <div class="diff" id="diff"></div>
+  <div class="status"><span>hunk 1/1 · line 9</span><div class="r"><span class="hint"><span class="k">L1</span><span class="k">R1</span>file</span><span class="hint"><span class="k">LP</span>scroll</span><span class="hint"><span class="k">R4</span>ask about this</span><span class="hint"><span class="k round">Y</span>commit</span><span class="hint"><span class="k round">X</span>revert file</span><span class="hint"><span class="k round">B</span>back</span></div></div>
+</section>
+
+<!-- ======================================================== 6. CONTROLS -->
+<section class="screen" data-name="Controls">
+  <div class="titlebar"><span class="app">▍deckhand</span><span class="crumb">controls</span><div class="right"><span>pad: direct (hidraw, 250 Hz)</span></div></div>
+  <div class="maptitle">Controls<span>Deckhand reads the Deck directly, so this works with any Steam layout.</span></div>
+  <div class="map" id="map"><img src="../src/renderer/img/steamdeck-front.svg" alt="" /></div>
+  <div class="back4">
+    <div><b>L4</b><span>stop Claude (esc)</span></div><div><b>R4</b><span>hold to talk</span></div>
+    <div><b>L5</b><span>changes</span></div><div><b>R5</b><span>unassigned</span></div>
+  </div>
+  <div class="status"><span>back buttons shown below the picture</span><div class="r"><span class="hint"><span class="k">L1</span>back</span><span class="hint"><span class="k">R1</span>next</span><span class="hint"><span class="k round">B</span>close</span></div></div>
+</section>
+</div>
+
+<script>
+const stage = document.getElementById('stage');
+const fit = () => { stage.style.transform = `scale(${Math.min(innerWidth / 1280, innerHeight / 800)})`; };
+addEventListener('resize', fit); fit();
+const screens = [...document.querySelectorAll('.screen')], nav = document.getElementById('protonav');
+let cur = 0;
+function show(i) { cur = (i + screens.length) % screens.length; screens.forEach((s, j) => s.classList.toggle('on', j === cur)); [...nav.children].forEach((b, j) => b.classList.toggle('on', j === cur)); }
+screens.forEach((s, i) => { const b = document.createElement('button'); b.textContent = `${i + 1} ${s.dataset.name}`; b.onclick = () => show(i); nav.append(b); });
+const P = new URLSearchParams(location.search); show(P.get('s') ? +P.get('s') - 1 : 0); if (P.has('clean')) nav.remove();
+addEventListener('keydown', (e) => { if (/^[1-6]$/.test(e.key)) show(+e.key - 1); });
+
+// right-trackpad action ring
+(function () {
+  const it = [['continue', 'keep going'], ['run tests', 'fix failures'], ['explain', 'what changed'], ['review', 'find bugs'], ['commit', 'write message'], ['plan', 'no code yet'], ['simplify', 'clean up'], ['status', 'where are we']];
+  const W = 470, C = W / 2, R1 = 228, R0 = 96, n = it.length, sel = 1;
+  const p = (r, a) => `${(C + r * Math.cos(a)).toFixed(1)} ${(C + r * Math.sin(a)).toFixed(1)}`;
+  let s = `<svg viewBox="0 0 ${W} ${W}">`;
+  it.forEach((_, i) => {
+    const a0 = (i - .5) / n * 2 * Math.PI - Math.PI / 2 + .01, a1 = (i + .5) / n * 2 * Math.PI - Math.PI / 2 - .01, on = i === sel;
+    s += `<path d="M${p(R0, a0)} L${p(R1, a0)} A${R1} ${R1} 0 0 1 ${p(R1, a1)} L${p(R0, a1)} A${R0} ${R0} 0 0 0 ${p(R0, a0)} Z" fill="${on ? '#74ade83d' : '#2f343e'}" stroke="${on ? '#74ade8' : '#464b57'}" stroke-width="${on ? 2 : 1}"/>`;
+  });
+  const ta = (sel / n) * 2 * Math.PI - Math.PI / 2;
+  s += `<circle cx="${C}" cy="${C}" r="${R0 - 6}" fill="#282c33" stroke="#464b57"/><circle cx="${C + 150 * Math.cos(ta)}" cy="${C + 150 * Math.sin(ta) + 22}" r="9" fill="#74ade8" opacity=".9"/></svg>`;
+  const el = document.getElementById('ring'); el.innerHTML = s;
+  it.forEach(([t, d], i) => { const a = i / n * 2 * Math.PI - Math.PI / 2, r = (R0 + R1) / 2; el.insertAdjacentHTML('beforeend', `<div class="rl ${i === sel ? 'sel' : ''}" style="left:${C + r * Math.cos(a)}px;top:${C + r * Math.sin(a)}px">${t}<small>${d}</small></div>`); });
+  el.insertAdjacentHTML('beforeend', `<div class="ringc"><b>run tests</b><span>“Run the tests and fix anything that fails.”</span></div>`);
+})();
+
+// diff view
+(function () {
+  const L = [
+    ['add', 1, `<span class="kw">import</span> { <span class="ty">World</span> } <span class="kw">from</span> <span class="str">'./world'</span>;`],
+    ['add', 2, `<span class="kw">import</span> { <span class="ty">Enemy</span> } <span class="kw">from</span> <span class="str">'./enemy'</span>;`],
+    ['add', 3, ``],
+    ['add', 4, `<span class="cm">/** Spawns enemies in waves that grow 35% each round. */</span>`],
+    ['add', 5, `<span class="kw">export class</span> <span class="ty">EnemySpawner</span> {`],
+    ['add', 6, `  <span class="kw">private</span> wave = <span class="num">0</span>;`],
+    ['add', 7, `  <span class="kw">constructor</span>(<span class="kw">private</span> world: <span class="ty">World</span>, <span class="kw">private</span> base = <span class="num">3</span>) {}`],
+    ['add', 8, ``],
+    ['add cur', 9, `  <span class="fn">countFor</span>(wave: <span class="ty">number</span>): <span class="ty">number</span> {`],
+    ['add', 10, `    <span class="kw">return</span> Math.<span class="fn">round</span>(<span class="kw">this</span>.base * <span class="num">1.35</span> ** wave);`],
+    ['add', 11, `  }`],
+    ['add', 12, ``],
+    ['add', 13, `  <span class="fn">next</span>(): <span class="ty">void</span> {`],
+    ['add', 14, `    <span class="kw">const</span> n = <span class="kw">this</span>.<span class="fn">countFor</span>(<span class="kw">this</span>.wave++);`],
+    ['add', 15, `    <span class="kw">for</span> (<span class="kw">let</span> i = <span class="num">0</span>; i &lt; n; i++) <span class="kw">this</span>.world.<span class="fn">add</span>(<span class="kw">new</span> <span class="ty">Enemy</span>());`],
+    ['add', 16, `  }`],
+    ['add', 17, `}`],
+  ];
+  document.getElementById('diff').innerHTML = `<div class="hunk">@@ -0,0 +1,64 @@ new file</div>` + L.map(([c, n, h]) => `<div class="dl ${c}"><span class="no">${n}</span><span class="gut"></span>${h || ' '}</div>`).join('');
+})();
+
+// controls map: pins in Valve's steamdeck-front.svg units (1024 × 414), labels outside the device
+(function () {
+  const m = document.getElementById('map'), W = 660, k = W / 1024;
+  const pins = [
+    // [x, y, side, labelY, title, desc]
+    [66, 72, 'L', -70, 'D-pad', 'move · menus'],
+    [121, 33, 'L', -118, 'View ⧉', 'controls & help'],
+    [162, 92, 'L', -22, 'Left stick', 'prompt history'],
+    [152, 203, 'L', 60, 'Left trackpad', 'circle to scroll · click: latest'],
+    [179, 289, 'L', 140, 'L1 · L2 (top)', 'prev session · prompt wheel'],
+    [959, 74, 'R', -118, 'A · B · X · Y', 'enter · esc · commands · mode'],
+    [903, 33, 'R', -70, 'Menu ☰', 'home'],
+    [853, 92, 'R', -22, 'Right stick', 'fast scroll'],
+    [872, 203, 'R', 60, 'Right trackpad', 'action ring · click to send'],
+    [845, 289, 'R', 140, 'R1 · R2 (top)', 'next session · hold to talk'],
+  ];
+  pins.forEach(([x, y, side, ly, t, d]) => {
+    const px = x * k, py = y * k, labY = 135 + ly * 0.85;
+    m.insertAdjacentHTML('beforeend', `<div class="pin" style="left:${px}px;top:${py}px"></div>`);
+    const x1 = Math.min(px, side === 'L' ? -14 : W + 14), x2 = Math.max(px, side === 'L' ? -14 : W + 14);
+    m.insertAdjacentHTML('beforeend', `<svg style="position:absolute;left:0;top:0;overflow:visible;pointer-events:none" width="1" height="1"><path d="M${px} ${py} L${side === 'L' ? -14 : W + 14} ${labY}" stroke="#47679e" fill="none"/></svg>`);
+    m.insertAdjacentHTML('beforeend', `<div class="callout" style="${side === 'L' ? `right:${W + 22}px` : `left:${W + 22}px`};top:${labY - 18}px;text-align:${side === 'L' ? 'right' : 'left'}"><b>${t}</b><br><span class="d">${d}</span></div>`);
+  });
+})();
+</script>
+</body>
+</html>

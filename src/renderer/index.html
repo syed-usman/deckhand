@@ -5,8 +5,10 @@
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn-lfs.huggingface.co https://cdn-lfs-us-1.huggingface.co https://cas-bridge.xethub.hf.co blob: data:; media-src 'self' blob: mediastream:" />
   <title>Deckhand</title>
-  <link rel="stylesheet" href="/vendor/fonts/inter/index.css" />
-  <link rel="stylesheet" href="/vendor/fonts/jetbrains-mono/index.css" />
+  <link rel="stylesheet" href="/vendor/fonts/lilex/index.css" />
+  <link rel="stylesheet" href="/vendor/fonts/ibm-plex-sans/index.css" />
+  <link rel="stylesheet" href="/vendor/fonts/ibm-plex-sans/500.css" />
+  <link rel="stylesheet" href="/vendor/fonts/ibm-plex-sans/600.css" />
   <link rel="stylesheet" href="/vendor/xterm/xterm.css" />
   <link rel="stylesheet" href="styles.css" />
   <script src="/vendor/xterm/xterm.js"></script>
@@ -15,92 +17,97 @@
   <script src="/vendor/xterm/addon-unicode11.js"></script>
 </head>
 <body>
-  <div class="aurora" aria-hidden="true"></div>
-
-  <header class="topbar">
-    <div class="brand">
-      <img class="brand-mark" src="mark.svg" alt="" />
-      <span class="brand-name" id="brand-name">Deckhand</span>
-    </div>
-    <nav class="tabs" id="tabs"></nav>
-    <div class="chips">
-      <span class="chip" id="chip-voice" title="Voice"></span>
-      <span class="chip" id="chip-pad" title="Controller"></span>
-      <span class="chip" id="chip-battery" hidden></span>
-      <span class="chip chip-clock" id="chip-clock"></span>
+  <header class="titlebar">
+    <span class="brand"><i></i>deckhand</span>
+    <span class="crumb" id="crumb"></span>
+    <div class="sys">
+      <span id="chip-claude"></span>
+      <span id="chip-voice"></span>
+      <span id="chip-pad"></span>
+      <span id="chip-battery" hidden></span>
+      <span id="chip-clock"></span>
     </div>
   </header>
+  <nav class="tabs" id="tabs"></nav>
 
   <main class="stage" id="stage">
     <div class="terms" id="terms"></div>
 
-    <div class="ask-banner" id="ask-banner" hidden>
-      <span class="ask-dot"></span>
-      <span class="ask-text">Claude is asking</span>
-      <span class="ask-keys"></span>
+    <!-- Claude's permission prompt, mirrored as a choice card -->
+    <section class="ask" id="ask" hidden>
+      <div class="ask-head"><span class="ask-tag">● permission</span><span id="ask-what"></span></div>
+      <div class="ask-q" id="ask-q"></div>
+      <div class="ask-opts" id="ask-opts"></div>
+      <div class="ask-foot"><span>options are read from Claude Code’s own prompt</span><span id="ask-keys"></span></div>
+    </section>
+
+    <!-- left-trackpad circle-scroll indicator -->
+    <div class="spin" id="spin" hidden>
+      <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" class="track"/><circle cx="24" cy="24" r="19" class="arc" id="spin-arc"/><circle r="4" class="dot" id="spin-dot"/></svg>
+      <div><b id="spin-title">scroll</b><span id="spin-sub"></span></div>
     </div>
 
-    <!-- Home: sessions + projects -->
+    <!-- Home: sessions, projects, actions + detail of the focused one -->
     <section class="overlay home" id="home" hidden>
-      <div class="home-inner">
-        <div class="home-head">
-          <h1>All hands on deck.</h1>
-          <p class="sub" id="home-sub">Pick a project to start Claude Code in it.</p>
-        </div>
-        <div class="setup-card" id="setup-card" hidden></div>
-        <h2 class="section-title" id="sessions-title" hidden>Running</h2>
-        <div class="grid" id="sessions-grid"></div>
-        <h2 class="section-title">Projects</h2>
-        <div class="grid" id="projects-grid"></div>
-        <div class="grid grid-actions" id="actions-grid"></div>
+      <div class="home-list" id="home-list"></div>
+      <div class="home-detail" id="home-detail"></div>
+    </section>
+
+    <!-- Changes: uncommitted git changes of a project -->
+    <section class="overlay changes" id="changes" hidden>
+      <div class="ch-files">
+        <div class="sect" id="ch-title">Uncommitted</div>
+        <div class="ch-list" id="ch-list"></div>
+      </div>
+      <div class="ch-diff">
+        <div class="ch-dh" id="ch-dh"></div>
+        <div class="ch-body" id="ch-body"></div>
       </div>
     </section>
 
-    <!-- Quick-prompt wheel (hold L2) -->
+    <!-- Prompt ring (touch the right trackpad, or hold L2) -->
     <section class="overlay wheel" id="wheel" hidden>
-      <div class="wheel-ring" id="wheel-ring">
-        <div class="wheel-center"><div class="wheel-label" id="wheel-label">Quick prompts</div><div class="wheel-preview" id="wheel-preview">Tilt the left stick, release L2 to send</div></div>
+      <div class="ring" id="ring">
+        <svg id="ring-svg" viewBox="0 0 480 480"></svg>
+        <div class="ring-labels" id="ring-labels"></div>
+        <div class="ring-center"><b id="wheel-label">prompts</b><span id="wheel-preview"></span></div>
       </div>
+      <div class="ring-tag" id="ring-tag"></div>
     </section>
 
-    <!-- Voice composer (hold R2) -->
+    <!-- Voice composer (hold R2 or R4) -->
     <section class="overlay composer" id="composer" hidden>
-      <div class="composer-card">
-        <div class="composer-head">
-          <div class="mic" id="mic"><div class="mic-ring"></div><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg></div>
-          <div>
-            <div class="composer-title" id="composer-title">Listening…</div>
-            <div class="composer-sub" id="composer-sub">Release R2 when you're done</div>
-          </div>
+      <div class="voice">
+        <div class="voice-head">
+          <span class="rec" id="mic">● REC</span>
+          <span class="levels" id="levels"></span>
+          <span class="voice-title" id="composer-title">Listening…</span>
+          <span class="voice-sub" id="composer-sub"></span>
         </div>
-        <div class="levels" id="levels"></div>
-        <textarea id="composer-text" rows="4" spellcheck="true" placeholder="Hold R2 and speak. Your words appear here."></textarea>
-        <div class="composer-keys" id="composer-keys"></div>
+        <textarea id="composer-text" rows="3" spellcheck="true" placeholder="Hold R2 or R4 and speak. Your words appear here."></textarea>
+        <div class="voice-keys" id="composer-keys"></div>
       </div>
     </section>
 
-    <!-- Controls help (SELECT) -->
+    <!-- Controls map (SELECT) -->
     <section class="overlay help" id="help" hidden>
-      <div class="help-card">
-        <h1>Controls</h1>
-        <div class="help-grid" id="help-grid"></div>
-        <p class="help-foot">Touchpads: right = mouse (click anything), left = scroll. Physical keyboards work too.</p>
-      </div>
+      <div class="help-title">Controls<span id="help-sub"></span></div>
+      <div class="map-wrap" id="help-map"></div>
     </section>
 
-    <!-- First-run tutorial (also Home > Controls tutorial) -->
+    <!-- First-run tour (also Home > controls tour) -->
     <section class="overlay tutorial" id="tutorial" hidden>
-      <div class="tut-card" id="tut-card">
-        <div class="tut-top"><span class="tut-count" id="tut-count"></span><div class="tut-dots" id="tut-dots"></div></div>
-        <div class="tut-deck" id="tut-deck"></div>
+      <div class="tut-top"><span class="tut-count" id="tut-count"></span><div class="tut-dots" id="tut-dots"></div></div>
+      <div class="map-wrap small" id="tut-deck"></div>
+      <div class="tut-card">
         <h1 id="tut-title"></h1>
         <p class="tut-body" id="tut-body"></p>
         <div class="tut-status" id="tut-status"></div>
-        <div class="tut-nopad" id="tut-nopad" hidden>Deckhand isn’t receiving controller input. Steam is sending keyboard and mouse instead, which happens when Deckhand runs outside Steam or with a Desktop layout. Launch it from your Steam library with the <b>Gamepad with Mouse Trackpad</b> layout. Until then, tap the buttons below.</div>
+        <div class="tut-nopad" id="tut-nopad" hidden>No controller input yet. Deckhand reads the Deck’s controller directly; if this stays, see <code>~/.config/deckhand/diagnostics.log</code>. You can tap the buttons below meanwhile.</div>
         <div class="tut-nav">
-          <button id="tut-back" type="button"><span class="g g-sh">L1</span> Back</button>
-          <button id="tut-next" type="button">Skip step <span class="g g-sh">R1</span></button>
-          <button id="tut-end" type="button">Skip to end <span class="g g-sh">☰</span></button>
+          <button id="tut-back" type="button"><span class="k">L1</span> back</button>
+          <button id="tut-next" type="button">skip step <span class="k">R1</span></button>
+          <button id="tut-end" type="button">skip to end <span class="k">☰</span></button>
         </div>
       </div>
     </section>
@@ -108,7 +115,7 @@
     <div class="toast" id="toast" hidden></div>
   </main>
 
-  <footer class="hud" id="hud"></footer>
+  <footer class="status" id="hud"></footer>
 
   <script type="module" src="js/app.js"></script>
 </body>

@@ -4,52 +4,66 @@
 
 <p align="center"><b>Claude Code for the Steam Deck, played with a controller.</b><br/>
 A controller-first, full-screen frontend for <a href="https://code.claude.com/docs">Claude Code</a> on the Steam Deck.<br/>
-Talk instead of type. Approve with <kbd>A</kbd>. Scroll with the stick.</p>
+Talk instead of type. Approve with <kbd>A</kbd>. Scroll by drawing circles on the trackpad.</p>
 
-<p align="center"><img src="docs/screenshots/permission.png" width="820" alt="Deckhand showing Claude asking to edit a file, with A to confirm and B to deny" /></p>
+<p align="center"><img src="docs/screenshots/permission.png" width="820" alt="Deckhand showing Claude asking to edit a file as a choice card: A yes, Y always, B no" /></p>
 
 > **Unofficial.** Deckhand is a community project. It is not made, endorsed or supported by Anthropic or Valve. “Claude” and “Claude Code” are trademarks of Anthropic; “Steam Deck” is a trademark of Valve.
 
 ## Why
 
-The Deck's on-screen keyboard is no way to pair-program. Deckhand puts every Claude Code interaction on the controls you already have: push-to-talk for prompts, a quick-prompt wheel for the things you say all the time, face buttons for approvals, sticks for scrolling and menus, and Steam's touchpad mouse for everything else.
+The Deck's on-screen keyboard is no way to pair-program. Deckhand puts every Claude Code interaction on the controls you already have: push-to-talk for prompts, a prompt ring under your right thumb for the things you say all the time, face buttons for approvals, circular scrolling on the left trackpad, and the back grips for stop and review.
 
 ## Features
 
 - **Real Claude Code underneath.** Deckhand runs the `claude` CLI you already use, in a real terminal (xterm.js, GPU-rendered). Every command, setting, plugin, MCP server and model works as it does on a desktop.
-- **Push-to-talk prompts.** Hold <kbd>R2</kbd>, speak, release. Speech is transcribed by Whisper **on the Deck itself**: audio never leaves the device.
-- **Quick-prompt wheel.** Hold <kbd>L2</kbd>, flick the left stick, release. Eight prompts you choose (“Run the tests…”, “Commit…”, “Continue.”).
-- **Knows when Claude needs you.** The panel lights up, a banner shows <kbd>A</kbd> Confirm / <kbd>B</kbd> Deny, and the controller rumbles. Finishing a task plays a chime, even in a background session.
-- **Hands-on tutorial.** On first launch, an interactive tour lights up each control on a Steam Deck diagram and waits for you to press it, try push-to-talk and spin the wheel. Replay it from Home or the controls screen (<kbd>Y</kbd>).
+- **Looks like a code editor, not a game.** Zed's One Dark colours and fonts (Lilex, IBM Plex Sans), a status bar of button hints, and the terminal front and centre.
+- **Push-to-talk prompts.** Hold <kbd>R2</kbd> or the <kbd>R4</kbd> back grip, speak, release. Speech is transcribed by Whisper **on the Deck itself**: audio never leaves the device.
+- **Trackpads that do something.** Trace circles on the left pad to scroll (clockwise down, faster circles further). Rest your thumb on the right pad and a ring of eight prompts appears; slide and click to send.
+- **Permission prompts as choice cards.** When Claude asks to edit or run something, its own options appear as a card: <kbd>A</kbd> yes, <kbd>Y</kbd> always, <kbd>B</kbd> no, or hold <kbd>R2</kbd> to say what to do instead. The controller rumbles, even for a background session.
+- **Review changes with the controller.** <kbd>L5</kbd> opens every uncommitted file as a diff; the trackpad scrolls, <kbd>L1</kbd>/<kbd>R1</kbd> switch files, hold <kbd>R2</kbd> to ask Claude about the file you're looking at.
+- **Home is a project dashboard.** Sessions and git projects on the left; branch, last commit and uncommitted files of the selected one on the right.
+- **Works with any Steam controller layout.** Deckhand reads the Deck's own controller directly (Linux hidraw), so the trackpads and all four back grips work and nothing needs configuring in Steam.
+- **Hands-on tour.** On first launch, a tour lights up each control on Valve's Steam Deck art and waits for you to press it. Replay it from Home or the controls screen.
 - **No typing, ever.** Start new projects by saying their name; answer Claude by voice; everything else is a button.
-- **Several sessions, one per project.** <kbd>L1</kbd>/<kbd>R1</kbd> to switch, <kbd>START</kbd> for the project picker.
-- **Made for 1280×800**, crisp at any size. Fullscreen automatically when launched from Steam, in Desktop Mode or Game Mode.
+- **Made for 1280×800.** Fullscreen automatically when launched from Steam, in Desktop Mode or Game Mode.
 
-| Tutorial | Projects |
+| Home | Changes |
 |---|---|
-| ![Interactive controls tutorial](docs/screenshots/tutorial.png) | ![Project picker](docs/screenshots/home.png) |
-| **Quick-prompt wheel** | **Voice** |
-| ![Quick-prompt wheel](docs/screenshots/wheel.png) | ![Voice composer](docs/screenshots/voice.png) |
+| ![Home: projects and the selected project's git status](docs/screenshots/home.png) | ![Changes: file list and diff](docs/screenshots/changes.png) |
+| **Prompt ring** | **Voice** |
+| ![Prompt ring on the right trackpad](docs/screenshots/ring.png) | ![Voice composer](docs/screenshots/voice.png) |
+| **Controls** | **Tour** |
+| ![Controls map](docs/screenshots/controls.png) | ![Interactive tour](docs/screenshots/tutorial.png) |
 
 ## Controls
 
-| Button | In a session |
+| Control | In a session |
 |---|---|
 | <kbd>A</kbd> | Enter: confirm, pick the highlighted option |
-| <kbd>B</kbd> | Esc: stop Claude, deny, back out |
+| <kbd>B</kbd> | Esc: stop Claude, decline, back out |
 | <kbd>X</kbd> | Open Claude Code's `/` command menu (navigate with the D-pad) |
-| <kbd>Y</kbd> | Shift+Tab: cycle permission mode (normal / auto-accept / plan) |
+| <kbd>Y</kbd> | Shift+Tab: cycle permission mode (normal / accept edits / plan) |
 | D-pad, left stick | Arrow keys: menus, options, prompt history |
-| Right stick | Scroll the conversation |
-| <kbd>R2</kbd> (hold) | Push-to-talk, release to transcribe; then <kbd>A</kbd> sends |
-| <kbd>L2</kbd> (hold) | Quick-prompt wheel, aim with the left stick, release to send |
+| Left trackpad | Draw circles to scroll (clockwise = down); click to jump to the latest output |
+| Right trackpad | Rest your thumb: prompt ring. Slide to a prompt, click to send, lift to cancel |
+| Right stick | Scroll |
+| <kbd>R2</kbd> or <kbd>R4</kbd> (hold) | Push-to-talk, release to transcribe; then <kbd>A</kbd> sends |
+| <kbd>L2</kbd> (hold) | Prompt ring, aimed with the left stick, release to send |
+| <kbd>L4</kbd> | Stop Claude (Esc), or back out of any screen |
+| <kbd>L5</kbd> | Changes: review uncommitted files as diffs |
 | <kbd>L1</kbd> / <kbd>R1</kbd> | Previous / next session |
 | <kbd>L3</kbd> / <kbd>R3</kbd> | Tab (autocomplete) / jump to latest output |
-| <kbd>START</kbd> | Home: projects and sessions |
-| <kbd>SELECT</kbd> | Controls overlay. Hold + ↑/↓ changes text size |
-| Right touchpad | Mouse (with Steam's “Gamepad with Mouse Trackpad” template) |
+| <kbd>☰</kbd> | Home: sessions and projects |
+| <kbd>⧉</kbd> | Controls map. Hold + ↑/↓ changes text size |
 
-A physical keyboard works as usual; F1–F6 stand in for SELECT, L2, R2, START, L1 and R1.
+When Claude asks for permission: D-pad chooses, <kbd>A</kbd> confirms, <kbd>Y</kbd> allows for the session, <kbd>B</kbd> declines.
+
+A physical keyboard works as usual; F1–F7 stand in for ⧉, L2, R2, ☰, L1, R1 and L5.
+
+### How the controller is read
+
+Steam normally decides what an app sees from the controller: in Desktop Mode it turns the controls into keyboard and mouse, and even its gamepad layouts hide the trackpads and back grips. Deckhand instead reads the Deck's built-in controller from `/dev/hidraw*` (the same HID reports Steam reads; both get a copy) using a small helper, `src/main/deckpad.py`. Steam's keyboard and mouse copies of the controls are filtered out while that works. If it can't (another device, or `"directInput": false`), Deckhand falls back to the browser Gamepad API with Steam's **Gamepad with Mouse Trackpad** template. The status bar's `pad:` chip says which one is in use, and `~/.config/deckhand/diagnostics.log` records it.
 
 ## Install on a Steam Deck
 
@@ -61,8 +75,8 @@ A physical keyboard works as usual; F1–F6 stand in for SELECT, L2, R2, START, 
    ```
    Or just mark the AppImage executable and double-click it.
 4. **Add it to Steam:** Steam → Games → *Add a Non-Steam Game to My Library…* → tick **Deckhand**.
-5. **Controller layout:** in Steam, open Deckhand's controller settings and pick the **Gamepad with Mouse Trackpad** template. Optional: set the left trackpad to *Scroll Wheel*, and bind a back grip to <kbd>R2</kbd> for push-to-talk.
-6. **First launch** starts the controls tutorial (about two minutes). It also downloads the speech model in the background.
+5. **Controller layout:** nothing to set. Deckhand reads the controller directly, whatever layout Steam uses.
+6. **First launch** starts the controls tour (about two minutes). It also downloads the speech model in the background.
 7. **Claude Code:** if it isn't installed yet, open Deckhand → **Shell** and run
    ```bash
    curl -fsSL https://claude.ai/install.sh | bash
@@ -82,6 +96,8 @@ Already have Claude Code inside a distrobox or toolbox? Point Deckhand at it (se
   "projectRoots": ["~/Projects", "~/code"], // folders listed on the Home screen
   "fullscreen": "auto",                     // true, false, or "auto" (when launched from Steam)
   "fontSize": 15,
+  "directInput": true,                      // read the Deck's controller directly (trackpads, back grips)
+  "circleScrollLines": 36,                  // lines per full circle on the left trackpad; negative flips it
   "rumble": true,
   "sounds": true,
   "voice": { "enabled": true, "model": "Xenova/whisper-base.en", "autoSend": false },

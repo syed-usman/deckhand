@@ -16,6 +16,11 @@ const DEFAULTS = {
   projectRoots: ['~/Projects', '~/code', '~/src', '~'],
   fullscreen: 'auto', // true | false | "auto" (fullscreen when launched from Steam)
   fontSize: 15,
+  // Read the Deck's controller directly (hidraw), so trackpads and back grips work and
+  // Steam's controller layout doesn't matter. false: use the browser Gamepad API only.
+  directInput: true,
+  // Left trackpad: trace circles to scroll. Lines per full circle; negative flips direction.
+  circleScrollLines: 36,
   rumble: true,
   sounds: true,
   voice: {
@@ -25,7 +30,7 @@ const DEFAULTS = {
     language: 'english',
     autoSend: false, // true: send as soon as transcription finishes
   },
-  // Left-trigger wheel: up to 8 prompts, clockwise from the top.
+  // Prompt ring (right trackpad, or hold L2): up to 8 prompts, clockwise from the top.
   quickPrompts: [
     { label: 'Continue', text: 'Continue.' },
     { label: 'Run tests', text: 'Run the tests and fix anything that fails.' },

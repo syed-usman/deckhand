@@ -1,104 +1,101 @@
-// First-run tutorial: a Steam Deck diagram plus steps that wait for the real button.
+// Controls map (Valve's official Steam Deck line art plus overlays) and the tour steps.
 
-// Steam Deck, front view, drawn to the real layout (D-pad and ABXY outside, sticks inside,
-// trackpads below, View/Menu above the screen corners). Every control has data-part.
-export function deckSvg() {
-  const abxy = [['Y', 0, -34], ['X', -34, 0], ['B', 34, 0], ['A', 0, 34]]
-    .map(([k, dx, dy]) => `<g data-part="${k.toLowerCase()}" class="part btn"><circle cx="${886 + dx}" cy="${168 + dy}" r="17"/><text x="${886 + dx}" y="${173 + dy}">${k}</text></g>`).join('');
-  const stick = (part, x, y) => `<g data-part="${part}" class="part stick"><circle cx="${x}" cy="${y}" r="40"/><circle cx="${x}" cy="${y}" r="27" class="cap"/><circle cx="${x}" cy="${y}" r="19" class="cap-in"/></g>`;
-  const pad = (part, x) => `<g data-part="${part}" class="part pad"><rect x="${x - 50}" y="238" width="100" height="100" rx="18"/><rect x="${x - 38}" y="250" width="76" height="76" rx="12" class="pad-in"/></g>`;
-  return `
-<svg class="deck-svg" viewBox="0 0 1000 440" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <defs>
-    <linearGradient id="dk-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3f4c"/><stop offset=".55" stop-color="#2a2e38"/><stop offset="1" stop-color="#1d2028"/></linearGradient>
-    <linearGradient id="dk-rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(255,255,255,.32)"/><stop offset=".4" stop-color="rgba(255,255,255,.08)"/><stop offset="1" stop-color="rgba(255,255,255,.04)"/></linearGradient>
-    <linearGradient id="dk-screen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#11141c"/><stop offset=".5" stop-color="#07080c"/><stop offset="1" stop-color="#0b0d13"/></linearGradient>
-    <linearGradient id="dk-shine" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="rgba(255,255,255,.07)"/><stop offset=".45" stop-color="rgba(255,255,255,0)"/></linearGradient>
-    <radialGradient id="dk-ctl" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#4b5160"/><stop offset="1" stop-color="#2c303b"/></radialGradient>
-    <filter id="dk-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-    <filter id="dk-shadow" x="-10%" y="-10%" width="120%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dy="14" result="o"/><feComponentTransfer><feFuncA type="linear" slope=".55"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <g data-part="l2" class="part shoulder"><path d="M104 52 C110 18 146 10 192 10 H262 C284 10 296 22 298 52 Z"/><text x="204" y="33">L2</text></g>
-  <g data-part="r2" class="part shoulder"><path d="M896 52 C890 18 854 10 808 10 H738 C716 10 704 22 702 52 Z"/><text x="796" y="33">R2</text></g>
-  <g data-part="l1" class="part shoulder"><path d="M66 84 C76 50 118 42 176 42 H300 C312 42 318 52 318 64 V84 Z"/><text x="196" y="62">L1</text></g>
-  <g data-part="r1" class="part shoulder"><path d="M934 84 C924 50 882 42 824 42 H700 C688 42 682 52 682 64 V84 Z"/><text x="804" y="62">R1</text></g>
-  <g filter="url(#dk-shadow)">
-    <path class="body" d="M206 70 H794 C898 70 950 100 958 176 C966 258 948 344 900 396 C868 430 808 432 774 406 C748 386 728 366 690 362 H310 C272 366 252 386 226 406 C192 432 132 430 100 396 C52 344 34 258 42 176 C50 100 102 70 206 70 Z"/>
-  </g>
-  <path class="rim" d="M206 72 H794 C896 72 948 102 956 176 C964 258 946 344 898 395 C866 428 808 430 775 404 C749 384 729 364 690 360 H310 C271 364 251 384 225 404 C192 430 134 428 102 395 C54 344 36 258 44 176 C52 102 104 72 206 72 Z"/>
-  <rect class="bezel" x="318" y="92" width="364" height="246" rx="16"/>
-  <rect class="screen" x="330" y="104" width="340" height="212" rx="6"/>
-  <path d="M330 104 H560 L420 316 H330 Z" fill="url(#dk-shine)"/>
-  <text class="screen-text" x="500" y="218">deckhand</text>
-  <g data-part="select" class="part small"><rect x="276" y="98" width="30" height="20" rx="7"/><text x="291" y="112" class="tiny">⧉</text></g>
-  <g data-part="start" class="part small"><rect x="694" y="98" width="30" height="20" rx="7"/><text x="709" y="112" class="tiny">☰</text></g>
-  <g data-part="steam" class="part small"><rect x="270" y="318" width="40" height="22" rx="8"/><text x="290" y="333" class="tiny">STEAM</text></g>
-  <g data-part="qam" class="part small"><rect x="690" y="318" width="40" height="22" rx="8"/><text x="710" y="333" class="tiny">•••</text></g>
-  <g data-part="dpad" class="part dpad"><path d="M101 136 a5 5 0 0 1 5 -5 h18 a5 5 0 0 1 5 5 v23 h23 a5 5 0 0 1 5 5 v18 a5 5 0 0 1 -5 5 h-23 v23 a5 5 0 0 1 -5 5 h-18 a5 5 0 0 1 -5 -5 v-23 h-23 a5 5 0 0 1 -5 -5 v-18 a5 5 0 0 1 5 -5 h23 z"/></g>
-  ${stick('ls', 222, 158)}
-  ${stick('rs', 778, 158)}
-  ${pad('ltp', 200)}
-  ${pad('rtp', 800)}
-  ${abxy}
-</svg>`;
+// Control centres and radii in the units of img/steamdeck-front.svg (1024 x 414).
+const VB_W = 1024, VB_H = 414;
+const PARTS = {
+  dpad: [66.6, 72.5, 34], select: [121.8, 33.5, 13], ls: [162, 92, 40], ltp: [152.6, 203, 52], steam: [179.5, 288.8, 16],
+  rs: [853.4, 92, 40], start: [902, 32.4, 13], qam: [844.8, 288.4, 16], rtp: [872, 203, 52],
+  y: [959, 44.4, 16], x: [929, 74.2, 16], b: [989, 74.2, 16], a: [959, 103.3, 16],
+};
+// Shoulders and back grips can't be seen from the front: shown as labels above and below.
+const TOP = [['l2', 'L2'], ['l1', 'L1'], ['r1', 'R1'], ['r2', 'R2']];
+const BOTTOM = [['l4', 'L4'], ['l5', 'L5'], ['r5', 'R5'], ['r4', 'R4']];
+
+// width: rendered width in px. callouts: [{ part, side: 'L'|'R', y: label top in px, title, desc }]
+export function deckMap(width, callouts = []) {
+  const k = width / VB_W, h = Math.round(VB_H * k);
+  const parts = Object.entries(PARTS).map(([name, [x, y, r]]) =>
+    `<div class="part" data-part="${name}" style="left:${x * k}px;top:${y * k}px;width:${2 * r * k}px;height:${2 * r * k}px"></div>`).join('');
+  const chips = (list) => list.map(([p, l]) => `<span class="part" data-part="${p}">${l}</span>`).join('');
+  let leads = '', labels = '', pins = '';
+  for (const c of callouts) {
+    const [x, y] = PARTS[c.part] || [0, 0];
+    const px = x * k, py = y * k, edge = c.side === 'L' ? -16 : width + 16;
+    pins += `<div class="pin" style="left:${px}px;top:${py}px"></div>`;
+    leads += `<path d="M${px} ${py} L${edge} ${c.y + 9}"/>`;
+    labels += `<div class="callout" style="${c.side === 'L' ? `right:${width + 24}px;text-align:right` : `left:${width + 24}px`};top:${c.y - 8}px"><b>${c.title}</b><br><span>${c.desc}</span></div>`;
+  }
+  return `<div class="deckmap" style="width:${width}px;height:${h}px">
+    <img src="img/steamdeck-front.svg" alt="" />
+    <div class="chips top"><span class="side">${chips(TOP.slice(0, 2))}</span><span class="side">${chips(TOP.slice(2))}</span></div>
+    ${parts}
+    <div class="chips bottom"><span class="side">${chips(BOTTOM.slice(0, 2))}</span><span class="side">${chips(BOTTOM.slice(2))}</span></div>
+    ${callouts.length ? `<svg class="leads" width="${width}" height="${h}">${leads}</svg>${pins}${labels}` : ''}
+  </div>`;
 }
 
-// expect: buttons that complete the step. all: true means every one of them, in any order.
-// Special expects: 'RS' (right stick moved), 'VOICE' (push-to-talk round trip), 'WHEEL' (wheel pick).
+// expect: buttons that complete the step; all: true means every one of them, in any order,
+// otherwise any one. Special expects: 'RS' (right stick), 'CIRCLE' (left-trackpad circle),
+// 'VOICE' (push-to-talk round trip), 'RING' (a pick on the prompt ring).
 export const STEPS = [
   {
-    title: 'Welcome aboard, deckhand.',
-    body: 'Deckhand runs Claude Code with nothing but your controls and your voice. This two-minute tour tries every button. <b>Press A to start.</b>',
+    title: 'Deckhand: Claude Code on your controls',
+    body: 'A short tour of every control, about two minutes. Each step waits for the real button. <b>Press A to start.</b>',
     parts: ['a'], expect: ['A'],
   },
   {
     title: 'B backs out',
-    body: 'In a session, <b>B</b> is Esc: it stops Claude mid-task, says no to a request, or closes a menu. <b>Press B.</b>',
+    body: 'In a session <b>B</b> is Esc: it stops Claude mid-task, declines a request, or closes a menu. <b>Press B.</b>',
     parts: ['b'], expect: ['B'],
   },
   {
-    title: 'Move around',
-    body: 'The <b>D-pad</b> (or the left stick) moves through Claude’s menus, options and your prompt history. <b>Press all four directions.</b>',
+    title: 'Move',
+    body: 'The <b>D-pad</b> moves through Claude’s menus and your prompt history; the left stick does the same. <b>Press all four directions.</b>',
     parts: ['dpad', 'ls'], expect: ['UP', 'DOWN', 'LEFT', 'RIGHT'], all: true,
   },
   {
-    title: 'Scroll the conversation',
-    body: 'The <b>right stick</b> scrolls back through what Claude wrote. Click it (<b>R3</b>) to jump to the latest output. <b>Push the right stick up or down.</b>',
-    parts: ['rs'], expect: ['RS'],
+    title: 'Scroll by drawing circles',
+    body: 'Trace a circle on the <b>left trackpad</b>: clockwise scrolls down, anticlockwise up; faster circles scroll faster. Click the pad to jump to the latest output. The <b>right stick</b> scrolls too. <b>Draw a circle.</b>',
+    parts: ['ltp', 'rs'], expect: ['CIRCLE', 'RS'],
   },
   {
     title: 'Talk to Claude',
-    body: '<b>Hold R2</b> and say something, like <i>“Hello Claude, what can you do?”</i> Let go when you’re done. It’s transcribed on your Deck; then <b>A</b> sends it.',
-    parts: ['r2'], expect: ['VOICE'], voice: true,
+    body: '<b>Hold R2</b> (or the <b>R4</b> grip on the back) and say something, like <i>“What does this project do?”</i> Let go when you’re done. It’s transcribed on the Deck; <b>A</b> sends it.',
+    parts: ['r2', 'r4'], expect: ['VOICE'], voice: true,
   },
   {
-    title: 'Quick-prompt wheel',
-    body: '<b>Hold L2</b>, tilt the <b>left stick</b> toward a prompt, then let go of L2 to send it. Great for “Continue”, “Run tests”, “Commit”. <b>Try it now</b> (nothing is sent).',
-    parts: ['l2', 'ls'], expect: ['WHEEL'],
+    title: 'Prompt ring',
+    body: 'Rest your thumb on the <b>right trackpad</b>: a ring of ready-made prompts appears. Slide to one and <b>click the pad</b> to send it; lift your thumb to cancel. Holding <b>L2</b> and tilting the left stick works too. <b>Pick one now</b> (nothing is sent).',
+    parts: ['rtp', 'l2'], expect: ['RING'],
   },
   {
     title: 'Commands and modes',
-    body: '<b>X</b> opens Claude’s command menu: <code>/model</code>, <code>/clear</code>, <code>/resume</code> and more. <b>Y</b> cycles modes: normal → auto-accept edits → plan. <b>Press X and Y.</b>',
+    body: '<b>X</b> opens Claude’s command menu (<code>/model</code>, <code>/clear</code>, <code>/resume</code>…). <b>Y</b> cycles modes: normal → accept edits → plan. <b>Press X and Y.</b>',
     parts: ['x', 'y'], expect: ['X', 'Y'], all: true,
   },
   {
-    title: 'Juggle projects',
-    body: 'Open several projects at once; <b>L1</b> and <b>R1</b> switch between them. <b>START</b> opens Home, where you pick projects. <b>Press L1 or R1.</b> (Anywhere else in this tour, L1 goes back a step and R1 skips one.)',
+    title: 'Sessions and Home',
+    body: 'Run several projects at once; <b>L1</b> and <b>R1</b> switch between them. <b>☰</b> opens Home. <b>Press L1 or R1.</b> (Elsewhere in this tour L1 goes back a step and R1 skips one.)',
     parts: ['l1', 'r1', 'start'], expect: ['L1', 'R1'],
   },
   {
+    title: 'Back grips',
+    body: '<b>L4</b> stops Claude (Esc) from anywhere. <b>L5</b> opens <b>Changes</b>: every file Claude touched, as a diff you scroll with the left trackpad. <b>Press L4 and L5.</b>',
+    parts: ['l4', 'l5'], expect: ['L4', 'L5'], all: true,
+  },
+  {
     title: 'When Claude asks',
-    body: 'Before Claude edits a file or runs a command, the screen glows amber and your Deck rumbles. Pick an option with the <b>D-pad</b>, <b>A</b> confirms, <b>B</b> denies. <b>Press A.</b>',
-    parts: ['dpad', 'a', 'b'], expect: ['A'], demoAsk: true,
+    body: 'Before Claude edits a file or runs a command, its question appears as a card with the options. <b>D-pad</b> picks, <b>A</b> confirms, <b>Y</b> allows for the session, <b>B</b> declines. <b>Press A.</b>',
+    parts: ['dpad', 'a', 'b', 'y'], expect: ['A'], demoAsk: true,
   },
   {
     title: 'Cheat sheet',
-    body: '<b>SELECT</b> shows every control at a glance. Hold SELECT and press up or down to change the text size. The <b>right touchpad</b> is a mouse for anything else. <b>Press SELECT.</b>',
-    parts: ['select', 'rtp'], expect: ['SELECT'],
+    body: '<b>⧉</b> (View) shows this map with every control labelled. Hold it and press up or down to change the text size. <b>Press ⧉.</b>',
+    parts: ['select'], expect: ['SELECT'],
   },
   {
-    title: 'You’re ready.',
-    body: 'Hold <b>R2</b>, speak, press <b>A</b>: that’s all it takes to work with Claude. Replay this tour from Home any time. <b>Press A to pick a project.</b>',
+    title: 'Ready',
+    body: 'Hold <b>R2</b>, speak, press <b>A</b>. Replay this tour from Home any time. <b>Press A to pick a project.</b>',
     parts: ['r2', 'a'], expect: ['A'],
   },
 ];

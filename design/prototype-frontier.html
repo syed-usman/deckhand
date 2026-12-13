@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Deckhand — "Frontier" redesign prototype</title>
+<link rel="stylesheet" href="/vendor/fonts/inter/index.css" />
+<link rel="stylesheet" href="/vendor/fonts/jetbrains-mono/index.css" />
+<link rel="stylesheet" href="/vendor/fonts/bangers/index.css" />
+<link rel="stylesheet" href="/vendor/fonts/permanent-marker/index.css" />
+<style>
+/* =====================================================================
+   "Frontier": cel-shaded comic look. Thick ink outlines, halftone,
+   stamped type, loot-rarity colours. Built for exactly 1280 × 800.
+   ===================================================================== */
+:root {
+  --ink: #120e0b; --ink-2: #221c17; --ink-3: #2e2620; --paper: #f3e6c8; --paper-2: #e2cfa4;
+  --sun: #ffd23f; --sun-2: #ffb21f; --rust: #e4572e; --teal: #2ec4b6; --sky: #3a86ff;
+  --common: #e8e2d4; --uncommon: #5bd85b; --rare: #3aa3ff; --epic: #b464ff; --legendary: #ff8a1f;
+  --display: 'Bangers', 'Impact', sans-serif; --marker: 'Permanent Marker', cursive;
+  --ui: 'Inter Variable', Inter, system-ui, sans-serif; --mono: 'JetBrains Mono Variable', monospace;
+  --outline: 4px solid var(--ink);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+body { display: grid; place-items: center; font-family: var(--ui); color: var(--paper); }
+#stage { width: 1280px; height: 800px; position: relative; overflow: hidden; transform-origin: center; background: var(--ink); }
+.screen { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .3s; }
+.screen.on { opacity: 1; pointer-events: auto; }
+
+/* ---------- comic primitives ---------- */
+.halftone { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; opacity: .35;
+  background-image: radial-gradient(circle, rgba(0,0,0,.55) 1.3px, transparent 1.6px); background-size: 7px 7px; }
+.halftone.fade { -webkit-mask-image: linear-gradient(180deg, transparent 30%, #000); mask-image: linear-gradient(180deg, transparent 30%, #000); }
+.vignette { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 160px 40px rgba(0,0,0,.85); }
+.panel { position: relative; background: var(--ink-2); border: var(--outline); box-shadow: 8px 8px 0 var(--ink), inset 0 0 0 2px rgba(243,230,200,.08);
+  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px)); }
+.panel::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .18;
+  background: repeating-linear-gradient(135deg, transparent 0 9px, rgba(243,230,200,.12) 9px 10px); }
+.tape { position: absolute; width: 110px; height: 30px; background: rgba(243,230,200,.55); box-shadow: 0 2px 0 rgba(0,0,0,.25); }
+.stamp { display: inline-block; font-family: var(--display); letter-spacing: .06em; padding: 2px 12px 0; border: 3px solid currentColor; border-radius: 6px; transform: rotate(-6deg); }
+.title-ink { font-family: var(--display); letter-spacing: .03em; color: var(--sun);
+  -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 5px 5px 0 var(--ink); }
+
+/* glyphs: chunky, inked */
+.g { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 50%;
+  background: var(--paper); color: var(--ink); border: 3px solid var(--ink); box-shadow: 2px 2px 0 var(--ink);
+  font: 400 17px var(--display); letter-spacing: .04em; flex: none; }
+.g.sq { border-radius: 8px; } .g.trig { border-radius: 8px 8px 13px 13px; }
+
+/* hint bar */
+.hints { position: absolute; left: 0; right: 0; bottom: 0; height: 58px; display: flex; align-items: center; gap: 24px; padding: 0 26px;
+  background: var(--ink); border-top: 4px solid var(--sun); }
+.hints .left { display: flex; align-items: center; gap: 10px; color: var(--paper-2); font-size: 14px; font-weight: 600; }
+.hints .right { margin-left: auto; display: flex; gap: 22px; }
+.hint { display: flex; align-items: center; gap: 9px; font: 400 21px var(--display); letter-spacing: .06em; color: var(--paper); }
+
+/* ---------- backdrop: dusk frontier ---------- */
+.backdrop { position: absolute; inset: 0; background: linear-gradient(180deg, #23163a 0%, #5a2346 28%, #c4512a 58%, #f2a541 74%, #f6c869 100%); }
+.backdrop svg { position: absolute; left: 0; bottom: 0; width: 100%; height: 420px; }
+.sunball { position: absolute; right: 250px; top: 300px; width: 190px; height: 190px; border-radius: 50%; border: 4px solid var(--ink);
+  background: radial-gradient(circle at 40% 35%, #fff3b0, var(--sun) 60%, var(--sun-2)); box-shadow: 0 0 80px 20px rgba(255,210,63,.35); }
+
+/* =====================================================================
+   1. TITLE SCREEN
+   ===================================================================== */
+.logo { position: absolute; left: 58px; top: 34px; transform: rotate(-4deg); }
+.logo .word { font-size: 104px; line-height: .9; }
+.logo .tag { position: relative; display: inline-block; margin: 10px 0 0 16px; padding: 4px 14px 2px; background: var(--paper); color: var(--ink);
+  font: 400 21px var(--display); letter-spacing: .12em; border: 3px solid var(--ink); transform: rotate(2deg); box-shadow: 4px 4px 0 var(--ink); }
+.logo .mark { position: absolute; left: -6px; top: -14px; width: 0; }
+
+.menu { position: absolute; left: 56px; top: 268px; display: flex; flex-direction: column; gap: 4px; }
+.mi { position: relative; height: 62px; display: flex; align-items: center; gap: 14px; padding: 0 30px 0 22px;
+  font: 400 46px var(--display); letter-spacing: .05em; color: var(--paper); -webkit-text-stroke: 2.5px var(--ink); paint-order: stroke fill;
+  text-shadow: 4px 4px 0 var(--ink); transition: transform .12s; }
+.mi .chev { width: 0; overflow: hidden; color: var(--ink); -webkit-text-stroke: 0; text-shadow: none; transition: width .12s; }
+.mi.focus { color: var(--ink); -webkit-text-stroke: 0; text-shadow: none; transform: translateX(14px); }
+.mi.focus::before { content: ''; position: absolute; inset: 2px -4px 0 0; z-index: -1; background: var(--sun); border: 4px solid var(--ink);
+  transform: skewX(-14deg); box-shadow: 7px 7px 0 var(--ink); }
+.mi.focus .chev { width: 34px; }
+.mi .new { font: 400 15px var(--display); letter-spacing: .1em; padding: 3px 8px 1px; background: var(--rust); color: var(--paper);
+  border: 3px solid var(--ink); -webkit-text-stroke: 0; text-shadow: none; transform: rotate(-5deg); margin-left: 8px; }
+.mi.focus .new { background: var(--ink); }
+
+.brief { position: absolute; right: 44px; top: 96px; width: 560px; height: 600px; padding: 26px 30px; transform: rotate(1.2deg); }
+.brief .tape.a { left: 40px; top: -12px; transform: rotate(-8deg); } .brief .tape.b { right: 46px; top: -10px; transform: rotate(7deg); }
+.brief .kick { font: 400 22px var(--display); letter-spacing: .14em; color: var(--sun); }
+.brief h2 { margin: 2px 0 0; font: 400 64px/1 var(--display); letter-spacing: .03em; color: var(--paper); -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 4px 4px 0 var(--ink); }
+.brief .path { color: var(--paper-2); font: 13px var(--mono); opacity: .75; margin-top: 4px; }
+.brief .done { position: absolute; right: 30px; top: 44px; color: var(--uncommon); font-size: 30px; transform: rotate(9deg); background: rgba(18,14,11,.6); }
+.brief .block { margin-top: 18px; padding: 14px 16px; background: var(--ink); border: 3px solid #3a3027; }
+.brief .block .k { font: 400 18px var(--display); letter-spacing: .14em; color: var(--paper-2); }
+.brief .block p { margin: 6px 0 0; font-size: 16.5px; line-height: 1.45; color: var(--paper); }
+.brief .note { font-family: var(--marker); color: var(--sun); font-size: 19px; transform: rotate(-2deg); margin: 14px 0 0 4px; }
+.brief .loot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+.lt { padding: 10px 12px; background: var(--ink); border: 3px solid var(--ink); box-shadow: inset 0 0 0 2px currentColor; }
+.lt b { display: block; font: 400 34px/1 var(--display); letter-spacing: .04em; }
+.lt span { font-size: 12.5px; font-weight: 700; color: var(--paper-2); }
+
+.rankchip { position: absolute; right: 640px; top: 40px; display: none; }
+.xpbar { display: flex; gap: 3px; margin-top: 6px; }
+.xpbar i { width: 16px; height: 12px; background: #3a3027; border: 2px solid var(--ink); transform: skewX(-15deg); }
+.xpbar i.on { background: var(--sun); }
+
+/* =====================================================================
+   2. SESSION + DECISION
+   ===================================================================== */
+.top { position: absolute; left: 0; right: 0; top: 0; height: 62px; display: flex; align-items: center; gap: 10px; padding: 0 18px; background: var(--ink); border-bottom: 4px solid var(--sun); }
+.top .brand { font: 400 30px var(--display); letter-spacing: .05em; color: var(--sun); margin-right: 8px; }
+.tab { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 16px; font: 400 21px var(--display); letter-spacing: .06em; color: var(--paper-2);
+  border: 3px solid transparent; }
+.tab.on { background: var(--ink-3); border-color: var(--paper-2); color: var(--paper); transform: skewX(-8deg); }
+.dot { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--ink); background: var(--uncommon); }
+.dot.ask { background: var(--sun); animation: blink .8s infinite; } .dot.off { background: #6b5f52; }
+@keyframes blink { 50% { opacity: .3; } }
+.status { margin-left: auto; display: flex; align-items: center; gap: 10px; padding: 4px 16px 2px; background: var(--sun); color: var(--ink);
+  border: 3px solid var(--ink); font: 400 22px var(--display); letter-spacing: .08em; transform: skewX(-10deg); box-shadow: 4px 4px 0 #000; }
+.term { position: absolute; left: 18px; right: 18px; top: 80px; bottom: 76px; padding: 18px 22px; background: #0c0a08; border: var(--outline);
+  font: 15px/1.6 var(--mono); color: #d8ccb2; overflow: hidden; }
+.term .u { color: var(--sun); } .term .m { color: #7d705f; } .term .add { color: #8fe38f; } .term .h { color: #fff; font-weight: 700; }
+.veil { position: absolute; inset: 0; background: rgba(8,6,4,.62); }
+.burst { position: absolute; width: 132px; height: 132px; display: grid; place-items: center; }
+.burst svg { position: absolute; inset: 0; }
+.burst span { position: relative; font: 400 64px var(--display); color: var(--ink); }
+.askcard { position: absolute; left: 50%; top: 50%; width: 800px; transform: translate(-50%, -47%) rotate(-.8deg); padding: 26px 32px 24px; }
+.askcard.panel { background: #2a2119; }
+.askcard .who { display: flex; align-items: center; gap: 12px; font: 400 24px var(--display); letter-spacing: .12em; color: var(--sun); }
+.bubble { position: relative; margin-top: 26px; padding: 16px 22px; background: var(--paper); color: var(--ink); border: 4px solid var(--ink); border-radius: 22px;
+  font: 400 34px/1.1 var(--display); letter-spacing: .03em; box-shadow: 6px 6px 0 var(--ink); }
+.bubble::after { content: ''; position: absolute; left: 46px; top: -22px; width: 30px; height: 30px; background: var(--paper);
+  border-left: 4px solid var(--ink); border-top: 4px solid var(--ink); transform: skewY(40deg) rotate(10deg); }
+.bubble small { display: block; margin-top: 8px; font: 600 14px var(--mono); letter-spacing: 0; color: #5b4d3d; }
+.opts { display: grid; gap: 10px; margin-top: 20px; }
+.opt { display: flex; align-items: center; gap: 14px; height: 58px; padding: 0 18px; background: var(--ink); border: 3px solid #4a3d31;
+  font: 400 27px var(--display); letter-spacing: .06em; color: var(--paper); }
+.opt .g { width: 36px; height: 36px; font-size: 20px; }
+.opt small { margin-left: auto; font: 600 13px var(--ui); letter-spacing: 0; color: var(--paper-2); }
+.opt.focus { background: var(--sun); color: var(--ink); border-color: var(--ink); transform: skewX(-6deg) translateX(6px); box-shadow: 6px 6px 0 #000; }
+.opt.focus small { color: #4a3a10; }
+
+/* =====================================================================
+   3. VOICE
+   ===================================================================== */
+.vwrap { position: absolute; inset: 62px 0 58px; display: grid; place-items: center; background: radial-gradient(600px 380px at 50% 42%, rgba(228,87,46,.35), transparent 70%), rgba(8,6,4,.85); }
+.mic { position: relative; width: 250px; height: 250px; margin: 0 auto; }
+.mic svg.b { position: absolute; inset: 0; animation: thump .5s ease-in-out infinite alternate; }
+@keyframes thump { to { transform: scale(1.06) rotate(3deg); } }
+.mic .core { position: absolute; inset: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--paper); border: 5px solid var(--ink); }
+.mic .core svg { width: 62px; height: 62px; fill: var(--ink); }
+.listen { text-align: center; margin-top: 4px; font-size: 62px; transform: rotate(-3deg); }
+.wave { display: flex; justify-content: center; align-items: center; gap: 5px; height: 64px; margin-top: 4px; }
+.wave i { width: 9px; background: var(--sun); border: 2px solid var(--ink); animation: bar .9s ease-in-out infinite alternate; }
+@keyframes bar { from { height: 10px; } to { height: 58px; } }
+.said { width: 820px; margin: 22px auto 0; }
+.said .bubble { font-size: 30px; text-align: center; }
+.said .bubble::after { left: 50%; margin-left: -15px; }
+
+/* =====================================================================
+   4. WHEEL
+   ===================================================================== */
+.wwrap { position: absolute; inset: 62px 0 58px; display: grid; place-items: center; background: rgba(8,6,4,.78); }
+.wheel { position: relative; width: 600px; height: 600px; }
+.wheel svg { position: absolute; inset: 0; overflow: visible; }
+.wl { position: absolute; width: 150px; margin: -30px 0 0 -75px; text-align: center; font: 400 26px var(--display); letter-spacing: .05em; color: var(--paper); }
+.wl small { display: block; font: 700 11px var(--ui); letter-spacing: .1em; text-transform: uppercase; color: var(--paper-2); }
+.wl.sel { color: var(--ink); } .wl.sel small { color: #4a3a10; }
+.wc { position: absolute; left: 50%; top: 50%; width: 220px; margin: -62px 0 0 -110px; text-align: center; }
+.wc b { display: block; font: 400 38px var(--display); letter-spacing: .05em; color: var(--sun); }
+.wc span { display: block; margin-top: 4px; font-family: var(--marker); font-size: 15px; color: var(--paper); line-height: 1.35; }
+
+/* =====================================================================
+   5. LOOT & RANKS
+   ===================================================================== */
+.pagehead { position: absolute; left: 52px; top: 30px; transform: rotate(-2deg); }
+.pagehead .title-ink { font-size: 76px; }
+.pagehead .sub { font-family: var(--marker); color: var(--paper); font-size: 20px; margin: -4px 0 0 8px; }
+.rankcard { position: absolute; left: 52px; top: 178px; width: 380px; height: 540px; padding: 22px 24px; }
+.rankcard .badge { width: 150px; height: 150px; margin: 0 auto; display: block; }
+.rankcard .rn { text-align: center; margin-top: 8px; font: 400 54px/1 var(--display); letter-spacing: .04em; color: var(--sun); -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 4px 4px 0 var(--ink); }
+.rankcard .lv { text-align: center; font: 400 20px var(--display); letter-spacing: .16em; color: var(--paper-2); }
+.rankcard .xpbar { justify-content: center; margin-top: 14px; } .rankcard .xpbar i { width: 22px; height: 16px; }
+.rankcard .xpn { text-align: center; margin-top: 8px; font-family: var(--marker); color: var(--paper); }
+.rankcard .st { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+.loots { position: absolute; left: 462px; right: 46px; top: 168px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.card { position: relative; height: 166px; padding: 14px 16px; background: var(--ink-2); border: 4px solid var(--ink); box-shadow: 6px 6px 0 var(--ink), inset 0 0 0 3px var(--r); }
+.card .rar { font: 400 15px var(--display); letter-spacing: .14em; color: var(--r); }
+.card .ic { position: absolute; right: 14px; top: 12px; width: 54px; height: 54px; display: grid; place-items: center; font-size: 30px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--r) 55%, transparent), transparent 70%); }
+.card b { display: block; margin-top: 30px; font: 400 30px/1 var(--display); letter-spacing: .04em; color: var(--paper); }
+.card span { display: block; margin-top: 6px; font-size: 13.5px; line-height: 1.35; color: var(--paper-2); }
+.card.locked { filter: grayscale(.9) brightness(.65); }
+.card .prog { position: absolute; left: 16px; right: 16px; bottom: 12px; height: 8px; background: #3a3027; border: 2px solid var(--ink); }
+.card .prog i { display: block; height: 100%; background: var(--r); }
+.card.focus { transform: translateY(-6px) rotate(-1deg); box-shadow: 9px 9px 0 var(--ink), inset 0 0 0 3px var(--r), 0 0 34px color-mix(in srgb, var(--r) 60%, transparent); }
+
+/* =====================================================================
+   6. TRAINING
+   ===================================================================== */
+.tdeck { position: absolute; left: 50%; top: 118px; width: 980px; height: 396px; margin-left: -490px; }
+.tdeck img { width: 100%; height: 100%; display: block; filter: drop-shadow(5px 5px 0 var(--ink)); }
+.tdeck .plate { position: absolute; inset: -18px -26px; background: #241d17; border: 4px solid var(--ink); box-shadow: 8px 8px 0 #000; transform: rotate(-.6deg); }
+.hot { position: absolute; border-radius: 50%; border: 5px solid var(--sun); box-shadow: 0 0 0 4px var(--ink), 0 0 40px 10px rgba(255,210,63,.6); animation: hp .9s ease-in-out infinite alternate; }
+@keyframes hp { to { transform: scale(1.08); box-shadow: 0 0 0 4px var(--ink), 0 0 60px 18px rgba(255,210,63,.8); } }
+.cap { position: absolute; padding: 6px 16px 3px; background: var(--sun); color: var(--ink); border: 4px solid var(--ink); font: 400 26px var(--display); letter-spacing: .06em;
+  box-shadow: 5px 5px 0 var(--ink); transform: rotate(-3deg); white-space: nowrap; }
+.tcard { position: absolute; left: 50%; bottom: 74px; width: 860px; margin-left: -430px; text-align: center; }
+.tcard .k { font: 400 22px var(--display); letter-spacing: .16em; color: var(--paper-2); }
+.tcard h1 { margin: 0; font-size: 60px; line-height: 1; }
+.tcard p { margin: 8px auto 0; max-width: 720px; font-size: 18px; line-height: 1.45; color: var(--paper); }
+.tcard p b { color: var(--sun); }
+.ticks { display: inline-flex; gap: 12px; margin-top: 10px; font: 400 26px var(--display); letter-spacing: .08em; }
+.ticks .ok { color: var(--uncommon); } .ticks .no { color: #6b5f52; }
+.prog-top { position: absolute; left: 50%; top: 32px; transform: translateX(-50%) skewX(-12deg); display: flex; gap: 5px; }
+.prog-top i { width: 40px; height: 16px; background: #3a3027; border: 3px solid var(--ink); }
+.prog-top i.d { background: var(--uncommon); } .prog-top i.n { background: var(--sun); }
+
+#protonav { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); display: flex; gap: 6px; z-index: 10; font: 600 12px var(--ui); }
+#protonav button { padding: 5px 10px; border-radius: 8px; border: 1px solid #333; background: #111; color: #aaa; cursor: pointer; }
+#protonav button.on { color: #fff; border-color: var(--sun); }
+</style>
+</head>
+<body>
+<div id="protonav"></div>
+<div id="stage">
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><line x1="0" y1="0" x2="0" y2="10" stroke="#120e0b" stroke-width="3" stroke-opacity=".45"/></pattern>
+    <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/></symbol>
+    <symbol id="burst" viewBox="0 0 100 100"><path d="M50 2 L58 30 L84 12 L72 40 L98 46 L72 58 L88 84 L60 72 L52 98 L42 72 L14 88 L28 60 L2 52 L28 42 L12 16 L40 30 Z" fill="#ffd23f" stroke="#120e0b" stroke-width="4" stroke-linejoin="round"/></symbol>
+    <symbol id="badge" viewBox="0 0 100 100">
+      <path d="M50 4 L88 20 V50 C88 72 72 88 50 96 C28 88 12 72 12 50 V20 Z" fill="#2e2620" stroke="#120e0b" stroke-width="6"/>
+      <path d="M50 12 L80 25 V50 C80 67 68 80 50 87 C32 80 20 67 20 50 V25 Z" fill="none" stroke="#ffd23f" stroke-width="4"/>
+      <path d="M30 46 L50 34 L70 46 M30 58 L50 46 L70 58 M30 70 L50 58 L70 70" fill="none" stroke="#ffd23f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M30 46 L50 34 L70 46 M30 58 L50 46 L70 58 M30 70 L50 58 L70 70" fill="none" stroke="#120e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".35"/>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- ================================================================ 1. TITLE -->
+<section class="screen on" id="s1" data-name="Title">
+  <div class="backdrop">
+    <div class="sunball"></div>
+    <svg viewBox="0 0 1280 420" preserveAspectRatio="none">
+      <path d="M0 210 L90 150 L150 170 L230 90 L300 140 L360 120 L430 180 L520 160 L560 120 L640 170 L700 150 L780 200 L860 140 L930 170 L1010 110 L1090 160 L1170 130 L1280 180 V420 H0 Z" fill="#7a2f3a" stroke="#120e0b" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M0 210 L90 150 L150 170 L230 90 L300 140 L360 120 L430 180 L520 160 L560 120 L640 170 L700 150 L780 200 L860 140 L930 170 L1010 110 L1090 160 L1170 130 L1280 180 V420 H0 Z" fill="url(#hatch)"/>
+      <path d="M0 300 L120 250 L210 270 L330 220 L420 260 L540 240 L620 280 L760 230 L880 270 L980 250 L1100 290 L1200 250 L1280 270 V420 H0 Z" fill="#3b1c27" stroke="#120e0b" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M0 360 L180 330 L360 350 L560 320 L760 350 L960 330 L1140 350 L1280 335 V420 H0 Z" fill="#1d1013" stroke="#120e0b" stroke-width="5"/>
+      <!-- a lone antenna mast, for the frontier feel -->
+      <path d="M1040 330 L1062 180 L1084 330 M1050 270 H1074 M1046 300 H1078" fill="none" stroke="#120e0b" stroke-width="6" stroke-linecap="round"/>
+      <circle cx="1062" cy="176" r="9" fill="#e4572e" stroke="#120e0b" stroke-width="4"/>
+    </svg>
+  </div>
+  <div class="halftone fade"></div><div class="vignette"></div>
+
+  <div class="logo"><div class="word title-ink">DECKHAND</div><div class="tag">CLAUDE CODE · STEAM DECK EDITION</div></div>
+
+  <nav class="menu" id="menu">
+    <div class="mi focus"><span class="chev">▶▶</span>CONTINUE</div>
+    <div class="mi"><span class="chev">▶▶</span>NEW MISSION<span class="new">SAY IT!</span></div>
+    <div class="mi"><span class="chev">▶▶</span>PROJECTS</div>
+    <div class="mi"><span class="chev">▶▶</span>LOOT &amp; RANKS</div>
+    <div class="mi"><span class="chev">▶▶</span>TRAINING</div>
+    <div class="mi"><span class="chev">▶▶</span>SETTINGS</div>
+  </nav>
+
+  <aside class="brief panel">
+    <span class="tape a"></span><span class="tape b"></span>
+    <div class="kick">LAST MISSION</div>
+    <h2>SPACE-GAME</h2>
+    <div class="path">~/Projects/space-game · ⎇ feat/enemies</div>
+    <div class="done stamp">COMPLETE!</div>
+    <div class="block"><div class="k">YOUR ORDERS</div><p>“Add an enemy spawner that ramps up every wave, and write tests for it.”</p></div>
+    <div class="block"><div class="k">CLAUDE REPORTS</div><p>Added <b>EnemySpawner</b> with wave scaling. 6 tests passing. Ready to commit.</p></div>
+    <div class="note">→ press Y to commit it. +50 XP</div>
+    <div class="loot">
+      <div class="lt" style="color:var(--uncommon)"><b>6/6</b><span>tests passing</span></div>
+      <div class="lt" style="color:var(--rare)"><b>3</b><span>files changed</span></div>
+      <div class="lt" style="color:var(--legendary)"><b>LV 7</b><span>Bosun · 62%</span></div>
+    </div>
+  </aside>
+
+  <div class="hints"><div class="left"><span class="g trig">R2</span> Hold anywhere to talk: “open dotfiles”, “new mission called…”</div>
+    <div class="right"><span class="hint"><span class="g">A</span>GO</span><span class="hint"><span class="g">Y</span>COMMIT</span><span class="hint"><span class="g">B</span>QUIT</span></div></div>
+</section>
+
+<!-- ================================================================ 2. DECISION -->
+<section class="screen" id="s2" data-name="Claude asks">
+  <div class="top"><span class="brand">DECKHAND</span><div class="tab on"><span class="dot ask"></span>SPACE-GAME</div><div class="tab"><span class="dot off"></span>DOTFILES</div>
+    <span class="g sq">L1</span><span class="g sq">R1</span><div class="status">⚠ YOUR CALL</div></div>
+  <div class="term">
+    <div><span class="u">›</span> <span class="h">Add an enemy spawner that ramps up every wave, and write tests for it.</span></div><br>
+    <div class="m">● Read src/game/world.ts (212 lines)</div><div class="m">● Read src/game/enemy.ts (88 lines)</div>
+    <div>● I’ll add a spawner that scales count and speed per wave.</div><br>
+    <div class="h">  src/game/spawner.ts</div><div class="add">  + export class EnemySpawner {</div><div class="add">  +   countFor(wave) { return Math.round(this.base * 1.35 ** wave); }</div>
+  </div>
+  <div class="veil"></div>
+  <div class="askcard panel">
+    <div class="burst" style="right:-30px;top:-34px"><svg viewBox="0 0 100 100"><use href="#burst"/></svg><span>!</span></div>
+    <div class="who">CLAUDE NEEDS YOUR CALL</div>
+    <div class="bubble">“MIND IF I CREATE SRC/GAME/SPAWNER.TS?”<small>+64 lines · new file</small></div>
+    <div class="opts">
+      <div class="opt focus"><span class="g">A</span>YES, DO IT</div>
+      <div class="opt"><span class="g">Y</span>YES, AND STOP ASKING<small>for edits, this session</small></div>
+      <div class="opt"><span class="g">B</span>NOPE<small>hold R2 to say what instead</small></div>
+    </div>
+  </div>
+  <div class="hints"><div class="left"><span class="g sq">RS</span> Scroll the change</div>
+    <div class="right"><span class="hint"><span class="g">A</span>YES</span><span class="hint"><span class="g">Y</span>ALWAYS</span><span class="hint"><span class="g">B</span>NO</span><span class="hint"><span class="g trig">R2</span>SAY INSTEAD</span></div></div>
+</section>
+
+<!-- ================================================================ 3. VOICE -->
+<section class="screen" id="s3" data-name="Voice">
+  <div class="top"><span class="brand">DECKHAND</span><div class="tab on"><span class="dot"></span>SPACE-GAME</div><div class="status" style="background:var(--rust);color:var(--paper)">● REC</div></div>
+  <div class="vwrap"><div>
+    <div class="mic"><svg class="b" viewBox="0 0 100 100"><use href="#burst"/></svg><div class="core"><svg viewBox="0 0 24 24"><use href="#i-mic"/></svg></div></div>
+    <div class="listen title-ink">LISTENING...</div>
+    <div class="wave" id="wave"></div>
+    <div class="said"><div class="bubble">“NOW MAKE EVERY TENTH WAVE A BOSS WAVE, AND GIVE THE BOSS A HEALTH BAR.”</div></div>
+  </div></div>
+  <div class="hints"><div class="left">Heard on your Deck. Nothing is sent until you press A.</div>
+    <div class="right"><span class="hint"><span class="g">A</span>SEND</span><span class="hint"><span class="g">Y</span>REDO</span><span class="hint"><span class="g">X</span>SAVE TO WHEEL</span><span class="hint"><span class="g">B</span>SCRAP IT</span></div></div>
+</section>
+
+<!-- ================================================================ 4. WHEEL -->
+<section class="screen" id="s4" data-name="Wheel">
+  <div class="top"><span class="brand">DECKHAND</span><div class="tab on"><span class="dot"></span>SPACE-GAME</div><div class="status" style="background:var(--uncommon)">READY</div></div>
+  <div class="wwrap"><div class="wheel" id="wheel"></div></div>
+  <div class="hints"><div class="left"><span class="g trig">L2</span> hold, aim with <span class="g sq">LS</span>, let go to fire</div>
+    <div class="right"><span class="hint"><span class="g">B</span>CANCEL</span><span class="hint"><span class="g trig">R2</span>SAY IT INSTEAD</span></div></div>
+</section>
+
+<!-- ================================================================ 5. LOOT -->
+<section class="screen" id="s5" data-name="Loot & ranks">
+  <div class="backdrop" style="filter:brightness(.45) saturate(.8)"></div><div class="halftone"></div><div class="vignette"></div>
+  <div class="pagehead"><div class="title-ink">LOOT &amp; RANKS</div><div class="sub">earned by shipping real work. no streaks, no guilt.</div></div>
+  <div class="rankcard panel">
+    <svg class="badge"><use href="#badge"/></svg>
+    <div class="rn">BOSUN</div><div class="lv">RANK 7 OF 12</div>
+    <div class="xpbar"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
+    <div class="xpn">1,860 / 3,000 XP to First Mate</div>
+    <div class="st">
+      <div class="lt" style="color:var(--sun)"><b>212</b><span>orders spoken</span></div><div class="lt" style="color:var(--uncommon)"><b>47</b><span>missions done</span></div>
+      <div class="lt" style="color:var(--rare)"><b>31</b><span>commits</span></div><div class="lt" style="color:var(--epic)"><b>94%</b><span>voice accuracy</span></div>
+    </div>
+  </div>
+  <div class="loots">
+    <div class="card focus" style="--r:var(--common)"><div class="rar">COMMON</div><div class="ic">🎙️</div><b>FIRST WORDS</b><span>Gave Claude an order by voice.</span></div>
+    <div class="card" style="--r:var(--uncommon)"><div class="rar">UNCOMMON</div><div class="ic">🧪</div><b>SHIPSHAPE</b><span>A mission ended with every test passing.</span></div>
+    <div class="card" style="--r:var(--rare)"><div class="rar">RARE</div><div class="ic">⚓</div><b>LAND HO</b><span>Shipped a commit without touching a keyboard.</span></div>
+    <div class="card" style="--r:var(--epic)"><div class="rar">EPIC</div><div class="ic">🧭</div><b>NAVIGATOR</b><span>Had Claude plan first, then build it.</span></div>
+    <div class="card locked" style="--r:var(--legendary)"><div class="rar">LEGENDARY</div><div class="ic">🏴‍☠️</div><b>FLEET ADMIRAL</b><span>Run 3 sessions at once.</span><div class="prog"><i style="width:66%"></i></div></div>
+    <div class="card locked" style="--r:var(--rare)"><div class="rar">RARE</div><div class="ic">🛟</div><b>STEADY HANDS</b><span>Review 25 of Claude’s changes.</span><div class="prog"><i style="width:56%"></i></div></div>
+  </div>
+  <div class="hints"><div class="left">XP from finished missions, passing tests, commits and reviews.</div>
+    <div class="right"><span class="hint"><span class="g">A</span>INSPECT</span><span class="hint"><span class="g">B</span>BACK</span></div></div>
+</section>
+
+<!-- ================================================================ 6. TRAINING -->
+<section class="screen" id="s6" data-name="Training">
+  <div class="backdrop" style="filter:brightness(.35) saturate(.7)"></div><div class="halftone"></div><div class="vignette"></div>
+  <div class="prog-top"><i class="d"></i><i class="d"></i><i class="d"></i><i class="n"></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="tdeck" id="tdeck"><div class="plate"></div><img src="../src/renderer/img/steamdeck-front.svg" alt="" style="position:relative" /></div>
+  <div class="tcard">
+    <div class="k">TRAINING · 4 OF 9</div>
+    <h1 class="title-ink">SCROLL BACK</h1>
+    <p>The <b>right stick</b> scrolls through what Claude did. <b>Push it up, then down.</b></p>
+    <div class="ticks"><span class="ok">▲ GOT IT</span><span class="no">▼</span></div>
+  </div>
+  <div class="hints"><div class="left">Tap a control on the picture to try it</div>
+    <div class="right"><span class="hint"><span class="g sq">L1</span>BACK</span><span class="hint"><span class="g sq">R1</span>SKIP</span><span class="hint"><span class="g">☰</span>DONE</span></div></div>
+</section>
+</div>
+
+<script>
+const stage = document.getElementById('stage');
+const fit = () => { const s = Math.min(innerWidth / 1280, innerHeight / 800); stage.style.transform = `scale(${s})`; };
+addEventListener('resize', fit); fit();
+const screens = [...document.querySelectorAll('.screen')], nav = document.getElementById('protonav');
+let cur = 0;
+function show(i) { cur = (i + screens.length) % screens.length; screens.forEach((s, j) => s.classList.toggle('on', j === cur)); [...nav.children].forEach((b, j) => b.classList.toggle('on', j === cur)); }
+screens.forEach((s, i) => { const b = document.createElement('button'); b.textContent = `${i + 1} ${s.dataset.name}`; b.onclick = () => show(i); nav.append(b); });
+const params = new URLSearchParams(location.search); show(params.get('s') ? +params.get('s') - 1 : 0);
+if (params.has('clean')) nav.remove();
+
+// title menu: arrows / D-pad move the yellow slab
+const items = [...document.querySelectorAll('#menu .mi')];
+function move(d) { let f = items.findIndex((x) => x.classList.contains('focus')); f = (f + d + items.length) % items.length; items.forEach((x, j) => x.classList.toggle('focus', j === f)); }
+addEventListener('keydown', (e) => {
+  if (/^[1-6]$/.test(e.key)) show(+e.key - 1);
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') show(cur + (e.key === 'ArrowRight' ? 1 : -1));
+  if (cur === 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) move(e.key === 'ArrowDown' ? 1 : -1);
+});
+items.forEach((x, j) => x.addEventListener('mouseenter', () => items.forEach((y, k) => y.classList.toggle('focus', k === j))));
+
+document.getElementById('wave').innerHTML = Array.from({ length: 30 }, (_, i) => `<i style="animation-delay:${(i * 97) % 900}ms;animation-duration:${500 + ((i * 53) % 500)}ms"></i>`).join('');
+
+(function wheel() {
+  const it = [['CONTINUE', 'keep going'], ['RUN TESTS', 'fix failures'], ['EXPLAIN', 'what changed?'], ['REVIEW', 'find bugs'], ['COMMIT', 'write the message'], ['PLAN FIRST', 'no code yet'], ['SIMPLIFY', 'clean it up'], ['STATUS', 'where are we?']];
+  const W = 600, C = W / 2, R1 = 288, R0 = 128, n = it.length, sel = 1;
+  const p = (r, a) => `${C + r * Math.cos(a)} ${C + r * Math.sin(a)}`;
+  let svg = `<svg viewBox="0 0 ${W} ${W}">`;
+  it.forEach((_, i) => {
+    const a0 = (i - .5) / n * 2 * Math.PI - Math.PI / 2, a1 = (i + .5) / n * 2 * Math.PI - Math.PI / 2, s = i === sel, o = s ? 16 : 0;
+    const mid = (a0 + a1) / 2, dx = o * Math.cos(mid), dy = o * Math.sin(mid);
+    svg += `<g transform="translate(${dx} ${dy})"><path d="M${p(R0, a0)} L${p(R1, a0)} A${R1} ${R1} 0 0 1 ${p(R1, a1)} L${p(R0, a1)} A${R0} ${R0} 0 0 0 ${p(R0, a0)} Z" fill="${s ? '#ffd23f' : '#2a2119'}" stroke="#120e0b" stroke-width="5" stroke-linejoin="round"/></g>`;
+  });
+  svg += `<circle cx="${C}" cy="${C}" r="${R0 - 10}" fill="#120e0b" stroke="#ffd23f" stroke-width="4"/></svg>`;
+  const el = document.getElementById('wheel'); el.innerHTML = svg;
+  it.forEach(([t, s], i) => {
+    const a = i / n * 2 * Math.PI - Math.PI / 2, r = (R0 + R1) / 2 + (i === sel ? 16 : 0);
+    el.insertAdjacentHTML('beforeend', `<div class="wl ${i === sel ? 'sel' : ''}" style="left:${C + r * Math.cos(a)}px;top:${C + r * Math.sin(a) + 12}px"><small>${s}</small>${t}</div>`);
+  });
+  el.insertAdjacentHTML('beforeend', `<div class="wc"><b>RUN TESTS</b><span>“Run the tests and fix anything that fails.”</span></div>`);
+})();
+
+// training hotspot, in the units of Valve's steamdeck-front.svg (1024 × 414)
+(function () {
+  const d = document.getElementById('tdeck'), k = 980 / 1024, h = { x: 853.4, y: 92, r: 52 };
+  d.insertAdjacentHTML('beforeend', `<div class="hot" style="left:${(h.x - h.r) * k}px;top:${(h.y - h.r) * k}px;width:${2 * h.r * k}px;height:${2 * h.r * k}px"></div>`);
+  d.insertAdjacentHTML('beforeend', `<div class="cap" style="left:${h.x * k - 180}px;top:${(h.y - h.r) * k - 66}px">RIGHT STICK!</div>`);
+})();
+</script>
+</body>
+</html>
