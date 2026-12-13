@@ -26,6 +26,9 @@ async function summary(cwd) {
     git(cwd, ['diff', '--cached', '--numstat', '-z']),
     git(cwd, ['log', '-1', '--format=%s%x00%cr']),
   ]);
+  // Commits to push and to pull; null when the branch has no upstream yet.
+  const lr = await git(cwd, ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}']);
+  const [ahead, behind] = lr ? lr.trim().split(/\s+/).map(Number) : [0, 0];
   const counts = new Map();
   for (const out of [numstat, cachedNum]) {
     // "add\tdel\tpath\0" (renames: "add\tdel\t\0old\0new\0")
@@ -61,6 +64,7 @@ async function summary(cwd) {
     add: files.reduce((n, f) => n + f.add, 0),
     del: files.reduce((n, f) => n + f.del, 0),
     lastCommit: subject ? { subject, when } : null,
+    upstream: !!lr, ahead: ahead || 0, behind: behind || 0,
   };
 }
 

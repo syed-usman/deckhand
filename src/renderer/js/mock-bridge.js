@@ -81,6 +81,7 @@ export function createMockDeck() {
     gitSummary: async (cwd) => (/notes$/.test(cwd) ? { git: false } : {
       git: true, branch: 'feat/enemies', add: 118, del: 9,
       lastCommit: { subject: 'Add wave counter to the HUD', when: '2 hours ago' },
+      upstream: true, ahead: 2, behind: 0,
       files: [
         { path: 'src/game/spawner.ts', status: '?', add: 64, del: 0 },
         { path: 'test/spawner.test.ts', status: '?', add: 41, del: 0 },
