@@ -75,8 +75,8 @@ export const STEPS = [
   },
   {
     title: 'Sessions and Home',
-    body: 'Run several projects at once; <b>L1</b> and <b>R1</b> switch between them. <b>☰</b> opens Home. <b>Press L1 or R1.</b> (Elsewhere in this tour L1 goes back a step and R1 skips one.)',
-    parts: ['l1', 'r1', 'start'], expect: ['L1', 'R1'],
+    body: 'Run several projects at once; <b>L1</b> and <b>R1</b> switch between them, and <b>☰</b> opens Home. <b>Press L1, R1 or ☰.</b> (Elsewhere in this tour L1 goes back a step and R1 skips one.)',
+    parts: ['l1', 'r1', 'start'], expect: ['L1', 'R1', 'START'],
   },
   {
     title: 'Back grips',

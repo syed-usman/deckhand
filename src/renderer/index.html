@@ -97,8 +97,8 @@
 
     <!-- First-run tour (also Home > controls tour) -->
     <section class="overlay tutorial" id="tutorial" hidden>
-      <div class="tut-top"><span class="tut-count" id="tut-count"></span><div class="tut-dots" id="tut-dots"></div></div>
-      <div class="map-wrap small" id="tut-deck"></div>
+      <div class="tut-progress"><span id="tut-count"></span><div class="tut-bar"><i id="tut-fill"></i></div><span id="tut-pct"></span></div>
+      <div class="map-wrap" id="tut-deck"></div>
       <div class="tut-card">
         <h1 id="tut-title"></h1>
         <p class="tut-body" id="tut-body"></p>
@@ -107,7 +107,7 @@
         <div class="tut-nav">
           <button id="tut-back" type="button"><span class="k">L1</span> back</button>
           <button id="tut-next" type="button">skip step <span class="k">R1</span></button>
-          <button id="tut-end" type="button">skip to end <span class="k">☰</span></button>
+          <button id="tut-end" type="button">leave tour: hold <span class="k">☰</span></button>
         </div>
       </div>
     </section>

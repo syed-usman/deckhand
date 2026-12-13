@@ -345,7 +345,7 @@ function renderHud() {
       hints = [hint('Y', 'replay tour', 'Y'), hint('B', 'close', 'B')];
       break;
     case 'tutorial':
-      hints = [hint('L1', 'back', 'L1'), hint('R1', 'skip step', 'R1'), hint('START', 'skip to end', 'START')];
+      hints = [hint('L1', 'back', 'L1'), hint('R1', 'skip step', 'R1'), hint('START', 'hold: leave tour')];
       break;
     default:
       left = s ? (s.status === 'asking' ? '● waiting for you' : s.status === 'working' ? 'claude is working' : s.status === 'exited' ? 'session ended' : 'ready') : '';
@@ -682,7 +682,7 @@ function renderWheel() {
   $('ring-svg').innerHTML = svg;
   $('ring-labels').innerHTML = prompts.map((q, i) => {
     const a = (i / n) * 2 * Math.PI, r = (R0 + R1) / 2;
-    return `<div data-i="${i}" style="left:${C + r * Math.sin(a)}px;top:${C - r * Math.cos(a)}px">${esc(q.label)}<small>${esc(q.text)}</small></div>`;
+    return `<div data-i="${i}" style="left:${C + r * Math.sin(a)}px;top:${C - r * Math.cos(a)}px">${esc(q.label)}</div>`;
   }).join('');
   $('ring-tag').textContent = S.ringMode === 'pad' ? 'RIGHT TRACKPAD · slide to a prompt · click the pad to send · lift to cancel' : 'HOLD L2 · tilt the left stick · release L2 to send';
   S.wheelSel = -2;
@@ -899,11 +899,9 @@ async function createProject(name) {
 }
 
 // ------------------------------------------------------------------ tour
-const TUT_KEY = 'deckhand.tour2';
+const TUT_KEY = 'deckhand.tour3';
 const PART = { A: 'a', B: 'b', X: 'x', Y: 'y', UP: 'dpad', DOWN: 'dpad', LEFT: 'dpad', RIGHT: 'dpad', L1: 'l1', R1: 'r1', L2: 'l2', R2: 'r2', L4: 'l4', R4: 'r4', L5: 'l5', R5: 'r5', SELECT: 'select', START: 'start', RS: 'rs', CIRCLE: 'ltp', RPAD: 'rtp', LPAD: 'ltp' };
 const ARROW_LABEL = { UP: '↑', DOWN: '↓', LEFT: '←', RIGHT: '→' };
-$('tut-deck').innerHTML = deckMap(540);
-$('tut-dots').innerHTML = STEPS.map(() => '<i></i>').join('');
 $('tutorial').addEventListener('wheel', () => { if (STEPS[S.tut.i].expect.includes('RS')) tutPress('RS'); });
 $('tut-deck').addEventListener('click', (e) => {
   // Touch/mouse fallback: tapping a lit control counts as pressing it.
@@ -935,6 +933,19 @@ function startTutorial() {
   openOverlay('tutorial');
 }
 
+// The Deck as large as the space between the progress bar and the step card allows.
+function drawTutDeck() {
+  const wrap = $('tut-deck');
+  const w = Math.round(Math.max(480, Math.min(wrap.clientWidth - 40, ((wrap.clientHeight - 84) * 1024) / 414, 1100)));
+  if (wrap.dataset.w !== String(w)) { wrap.innerHTML = deckMap(w); wrap.dataset.w = w; }
+}
+new ResizeObserver(() => { if (S.overlay === 'tutorial') { drawTutDeck(); renderTutParts(); } }).observe($('tut-deck'));
+
+function renderTutParts() {
+  const st = STEPS[S.tut.i];
+  $('tut-deck').querySelectorAll('.part').forEach((p) => { p.classList.toggle('hl', st.parts.includes(p.dataset.part)); });
+}
+
 function tutStatus(kind, html) {
   const el = $('tut-status');
   el.className = 'tut-status' + (kind ? ` ${kind}` : '');
@@ -955,8 +966,10 @@ function progress(st) {
 function renderTut() {
   const st = STEPS[S.tut.i];
   S.circ.tutAcc = 0;
-  $('tut-count').textContent = `step ${S.tut.i + 1} of ${STEPS.length}`;
-  [...$('tut-dots').children].forEach((d, j) => { d.className = j < S.tut.i ? 'done' : j === S.tut.i ? 'now' : ''; });
+  $('tut-count').innerHTML = `<b>Step ${S.tut.i + 1}</b> of ${STEPS.length}`;
+  $('tut-fill').style.width = `${(S.tut.i / STEPS.length) * 100}%`;
+  $('tut-pct').textContent = `${Math.round((S.tut.i / STEPS.length) * 100)}% done`;
+  drawTutDeck();
   $('tut-title').textContent = st.title;
   $('tut-back').disabled = S.tut.i === 0;
   $('tut-nopad').hidden = pad.connected;
@@ -975,7 +988,7 @@ function renderTut() {
 function tutPress(b) {
   const st = STEPS[S.tut.i];
   if (S.tut.busy || S.tut.listening) return;
-  if (b === 'START') { tutNav('end'); return; }
+  if (b === 'START' && !st.expect.includes('START')) { tutStatus('warn', 'To leave the tour, hold ☰ for a second.'); return; }
   if ((b === 'L1' || b === 'R1') && !st.expect.includes(b)) { tutNav(b === 'L1' ? 'back' : 'next'); return; }
   if (st.voice && b === 'A' && (!voice || S.tut.voiceFailed)) { tutDone('Skipped for now'); return; }
   if (!st.expect.includes(b)) { sfx('move'); return; }
@@ -1190,6 +1203,10 @@ function analog(now) {
     setWheel(Math.round(ang / (TAU / prompts.length)) % prompts.length);
   }
 
+  // Holding ☰ for about a second leaves the tour (a tap is just a button in the tour).
+  const startHeld = pad.held.get('START');
+  if (S.overlay === 'tutorial' && startHeld && now - startHeld.since > 900 && !startHeld.used) { startHeld.used = true; finishTutorial(true); }
+
   // Right stick: scroll.
   if (S.overlay === 'tutorial' && Math.abs(ry) > 0.5 && STEPS[S.tut.i].expect.includes('RS')) tutPress('RS');
   if (ry) {
@@ -1287,7 +1304,7 @@ if (params.has('s')) demoScreen(params.get('s'));
 async function demoScreen(which) {
   if (which === 'home') { openOverlay('home'); return; }
   if (which === 'help') { openOverlay('help'); return; }
-  if (which === 'tour') { startTutorial(); S.tut.i = 3; renderTut(); return; }
+  if (which === 'tour') { startTutorial(); S.tut.i = +(params.get('step') || 4) - 1; renderTut(); return; }
   if (which === 'changes') { await openChanges('/home/deck/Projects/space-game'); return; }
   closeOverlay(true);
   const s = await openSession({ cwd: '/home/deck/Projects/space-game' });
