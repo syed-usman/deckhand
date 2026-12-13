@@ -1,0 +1,36 @@
+name: Controller problem
+description: Buttons, trackpads, back grips or sticks don't do what they should
+labels: [controller]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: Which control, what you expected, what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options: [Desktop Mode, Game Mode]
+    validations:
+      required: true
+  - type: dropdown
+    id: launch
+    attributes:
+      label: Started from
+      options: [Steam library, App menu or file manager, Terminal]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Deckhand version
+      placeholder: 0.1.1 (AppImage or Flatpak)
+  - type: textarea
+    id: log
+    attributes:
+      label: diagnostics.log
+      description: The first 20 lines of ~/.config/deckhand/diagnostics.log
+      render: text

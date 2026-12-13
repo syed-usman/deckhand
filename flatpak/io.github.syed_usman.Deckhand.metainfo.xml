@@ -72,6 +72,11 @@
     <category>Development</category>
   </categories>
   <releases>
+    <release version="0.1.1" date="2026-12-13">
+      <description>
+        <p>Close tabs from the tab bar, Home or the controller. Restart and reopen your tabs after an update. The screen stays on while you use Deckhand.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-13">
       <description>
         <p>First release.</p>

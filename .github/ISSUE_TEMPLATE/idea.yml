@@ -1,0 +1,9 @@
+name: Idea or other bug
+description: Anything else
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What's on your mind
+    validations:
+      required: true

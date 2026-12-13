@@ -1,0 +1,27 @@
+name: Claude Code not found or won't start
+description: Deckhand can't find or run the claude command
+labels: [setup]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: The message Deckhand shows, and what you tried.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where Claude Code is installed
+      placeholder: "native installer (~/.local/bin/claude), npm, a distrobox called ..."
+  - type: textarea
+    id: config
+    attributes:
+      label: claudeCommand setting
+      description: The claudeCommand line from ~/.config/deckhand/config.json, if you changed it.
+      render: json
+  - type: input
+    id: version
+    attributes:
+      label: Deckhand version
+      placeholder: 0.1.1 (AppImage or Flatpak)
