@@ -108,6 +108,7 @@ function applySize(i, setTerminal = true) {
     try { localStorage.setItem('deckhand.fontSize', String(S.fontSize)); } catch { /* private mode */ }
   }
   try { localStorage.setItem('deckhand.size', String(i)); } catch { /* private mode */ }
+  if (S.overlay === 'help') requestAnimationFrame(fitHelp);
 }
 function stepZoom(dir) {
   const next = Math.max(0, Math.min(SIZES.length - 1, S.size + dir));
@@ -1369,7 +1370,30 @@ const GRIPS = [
 function renderHelp() {
   $('help-sub').textContent = pad.source === 'direct' ? 'Reading the Deck’s controller directly, so any Steam controller layout works.' : pad.source === 'gamepad' ? 'Using Steam’s virtual gamepad: the trackpads and back grips need direct input (see settings).' : 'No controller input yet.';
   $('help-map').innerHTML = deckMap(600, CALLOUTS) + `<div class="grips" style="position:relative;left:auto;bottom:auto;transform:none;margin-top:64px">${GRIPS.map(([k, v]) => `<div><b>${k}</b><span>${v}</span></div>`).join('')}</div>`;
+  requestAnimationFrame(fitHelp);
 }
+// The map is laid out for Medium; at larger sizes it is scaled down to fit the screen,
+// callouts included (they hang outside the drawing).
+function fitHelp() {
+  const wrap = $('help-map');
+  if (S.overlay !== 'help' || !wrap.firstChild) return;
+  wrap.style.transform = '';
+  const box = wrap.getBoundingClientRect();
+  let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
+  for (const el of wrap.querySelectorAll('.deckmap, .deckmap *, .grips')) {
+    const q = el.getBoundingClientRect();
+    l = Math.min(l, q.left); r = Math.max(r, q.right); t = Math.min(t, q.top); b = Math.max(b, q.bottom);
+  }
+  const room = $('help').getBoundingClientRect();
+  const k = Math.min(1, (room.width - 32) / (r - l), (room.bottom - box.top - 12) / (b - box.top));
+  // Scaled around the screen's centre, then shifted so what is drawn (not the box) is centred.
+  // Rects are in screen pixels; the transform is in the element's own (u = unzoomed) pixels.
+  const u = wrap.offsetWidth / box.width;
+  const c = room.left + room.width / 2;
+  wrap.style.transformOrigin = `${(c - box.left) * u}px 0`;
+  wrap.style.transform = `translateX(${k * (c - (l + r) / 2) * u}px) scale(${k})`;
+}
+window.addEventListener('resize', () => requestAnimationFrame(fitHelp));
 
 // ------------------------------------------------------------------ new project (by voice)
 function newProject() {
