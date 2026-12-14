@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deckhand: code with Claude on a Steam Deck, no keyboard</title>
+  <meta name="description" content="Push-to-talk prompts, a trackpad prompt ring and button approvals for Claude Code on the Steam Deck. On-device voice, no telemetry, MIT licensed.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://syed-usman.github.io/deckhand/">
+  <meta property="og:title" content="Deckhand: code with Claude on a Steam Deck">
+  <meta property="og:description" content="Hold a trigger and say what you want. Claude Code does it; you approve with A.">
+  <meta property="og:image" content="https://syed-usman.github.io/deckhand/art/social.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #23272e; --bg2: #282c33; --panel: #2f343e; --line: #464b57; --text: #dce0e5; --muted: #a9afbc;
+      --blue: #74ade8; --green: #a1c181; --yellow: #dec184; --red: #d07277; --purple: #b477cf;
+      --mono: 'IBM Plex Mono', ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 'IBM Plex Sans', system-ui, sans-serif; }
+    body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background: linear-gradient(#ffffff05 1px, transparent 1px) 0 0 / 40px 40px,
+                  linear-gradient(90deg, #ffffff05 1px, transparent 1px) 0 0 / 40px 40px; }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre, kbd { font-family: var(--mono); }
+    kbd { display: inline-block; min-width: 1.7em; text-align: center; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--line); border-bottom-width: 2px; background: var(--panel); font-size: .82em; color: var(--text); }
+    .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+
+    nav { position: sticky; top: 0; z-index: 10; background: #23272ee6; backdrop-filter: blur(10px); border-bottom: 1px solid #ffffff10; }
+    nav .wrap { display: flex; align-items: center; gap: 26px; height: 60px; }
+    nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); margin-right: auto; font-size: 18px; }
+    nav .brand img { width: 30px; height: 30px; }
+    nav a.link { color: var(--muted); font-size: 15px; }
+    nav a.link:hover { color: var(--text); text-decoration: none; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 8px; font-weight: 600; font-size: 15px; color: var(--text); border: 1px solid var(--line); background: var(--panel); }
+    .btn:hover { text-decoration: none; border-color: var(--blue); }
+    .btn.primary { background: var(--blue); border-color: var(--blue); color: #1b1f24; }
+    .btn.primary:hover { background: #8dbdf0; }
+    .btn svg { width: 18px; height: 18px; fill: currentColor; }
+
+    .hero { padding: 40px 0 24px; }
+    .hero img { width: 100%; display: block; border-radius: 16px; }
+    .hero .cta { display: flex; gap: 12px; flex-wrap: wrap; margin: 28px 0 0; justify-content: center; }
+
+    .install { max-width: 860px; margin: 36px auto 0; background: #1b1f24; border: 1px solid var(--line); border-radius: 12px; display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
+    .install code { flex: 1; font-size: 14.5px; color: var(--green); overflow-x: auto; white-space: nowrap; }
+    .install code::before { content: "$ "; color: var(--muted); }
+    .install button { font: 500 13px var(--mono); padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
+    .install button:hover { border-color: var(--blue); }
+    .note { text-align: center; color: var(--muted); font-size: 14px; margin-top: 10px; }
+
+    section { padding: 72px 0; }
+    .eyebrow { font: 500 13px var(--mono); color: var(--blue); letter-spacing: 1px; }
+    h2 { font-size: clamp(28px, 3.4vw, 40px); line-height: 1.15; margin: 8px 0 14px; letter-spacing: -.5px; }
+    .sub { color: var(--muted); max-width: 720px; margin: 0 0 36px; }
+
+    .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .card { background: var(--bg2); border: 1px solid #ffffff12; border-radius: 14px; padding: 24px; }
+    .card h3 { margin: 0 0 8px; font-size: 20px; }
+    .card p { margin: 0; color: var(--muted); font-size: 15.5px; }
+
+    .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+    figure { margin: 0; }
+    figure img { width: 100%; display: block; border-radius: 12px; border: 1px solid #ffffff14; box-shadow: 0 20px 50px #0006; }
+    figcaption { color: var(--muted); font-size: 14.5px; margin-top: 10px; }
+    figcaption b { color: var(--text); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+    td { padding: 11px 12px; border-bottom: 1px solid #ffffff10; vertical-align: top; }
+    td:first-child { white-space: nowrap; width: 1%; }
+    td:last-child { color: var(--muted); }
+
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; align-items: start; }
+    ol.steps { padding-left: 22px; color: var(--muted); }
+    ol.steps li { margin-bottom: 12px; }
+    ol.steps b { color: var(--text); }
+    .flow { font: 14px/2 var(--mono); background: #1b1f24; border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; color: var(--muted); overflow-x: auto; white-space: pre; }
+    .flow .b { color: var(--blue); } .flow .g { color: var(--green); } .flow .y { color: var(--yellow); }
+
+    .author { display: flex; gap: 22px; align-items: center; background: var(--bg2); border: 1px solid #ffffff12; border-radius: 16px; padding: 26px; }
+    .author img.avatar { width: 88px; height: 88px; border-radius: 50%; }
+    .author p { margin: 4px 0 0; color: var(--muted); }
+
+    footer { border-top: 1px solid #ffffff10; padding: 32px 0 48px; color: var(--muted); font-size: 14px; }
+    footer .wrap { display: flex; gap: 22px; flex-wrap: wrap; }
+    footer .grow { margin-right: auto; max-width: 640px; }
+
+    @media (max-width: 860px) {
+      .three, .shots, .split { grid-template-columns: 1fr; }
+      nav a.link { display: none; }
+      .author { flex-direction: column; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="wrap">
+      <a class="brand" href="#"><img src="icon.svg" alt="">Deckhand</a>
+      <a class="link" href="#features">Features</a>
+      <a class="link" href="#screens">Screens</a>
+      <a class="link" href="#controls">Controls</a>
+      <a class="link" href="#install">Install</a>
+      <a class="btn" href="https://github.com/syed-usman/deckhand">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="wrap">
+      <img src="art/banner.png" alt="Deckhand: code with Claude on a Steam Deck. No keyboard. Voice on-device, trackpad prompts, button approvals.">
+      <div class="cta">
+        <a class="btn primary" href="#install">Install on your Deck</a>
+        <a class="btn" href="https://github.com/syed-usman/deckhand/releases/latest">Latest release</a>
+        <a class="btn" href="https://github.com/syed-usman/deckhand">
+          <svg viewBox="0 0 16 16"><path d="M8 .25a.75.75 0 01.673.418l1.882 3.815 4.21.612a.75.75 0 01.416 1.279l-3.046 2.97.719 4.192a.75.75 0 01-1.088.791L8 12.347l-3.766 1.98a.75.75 0 01-1.088-.79l.72-4.194L.818 6.374a.75.75 0 01.416-1.28l4.21-.611L7.327.668A.75.75 0 018 .25z"/></svg>
+          Star on GitHub
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <section id="features">
+    <div class="wrap">
+      <span class="eyebrow">// why</span>
+      <h2>A capable Linux PC you can hold, minus the keyboard problem</h2>
+      <p class="sub">Deckhand puts every Claude Code interaction on the controls the Deck already has. Underneath runs the real <code>claude</code> CLI, unmodified, so new models, commands and MCP servers work the day Claude Code ships them.</p>
+      <div class="three">
+        <div class="card"><h3>🎙️ Talk</h3><p>Hold <kbd>R2</kbd>, speak, release. Whisper transcribes <b>on the Deck itself</b>; your voice never leaves the device.</p></div>
+        <div class="card"><h3>✅ Approve</h3><p>Permission prompts become a choice card: <kbd>A</kbd> yes, <kbd>Y</kbd> always, <kbd>B</kbd> no. The controller rumbles when Claude needs you.</p></div>
+        <div class="card"><h3>👀 Keep track</h3><p>A side panel shows Claude's plan, what's left of your limits, and git with CI and pull request badges.</p></div>
+        <div class="card"><h3>◎ Prompt ring</h3><p>Rest your thumb on the right trackpad and eight prompts appear around it. Slide and click to send. Make them your own.</p></div>
+        <div class="card"><h3>🔍 Review</h3><p><kbd>L5</kbd> opens every uncommitted file as a diff; hold <kbd>R2</kbd> to ask Claude about the one you're looking at.</p></div>
+        <div class="card"><h3>🎮 Made for the Deck</h3><p>Desktop Mode and Game Mode, Steam library artwork, all four back grips, and circular scrolling on the left trackpad.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screens">
+    <div class="wrap">
+      <span class="eyebrow">// screens</span>
+      <h2>Looks like a code editor, not a game</h2>
+      <p class="sub">Zed's One Dark and other Zed themes, Lilex and IBM Plex Sans, and a status bar of button hints.</p>
+      <div class="shots">
+        <figure><img src="screenshots/permission.png" alt="Claude asking to edit a file, shown as a choice card" loading="lazy"><figcaption><b>Permission card.</b> Claude Code's own options, answered with the face buttons.</figcaption></figure>
+        <figure><img src="screenshots/ring.png" alt="The prompt ring on the right trackpad beside the side panel" loading="lazy"><figcaption><b>Prompt ring and side panel.</b> Plan, limits and git at a glance.</figcaption></figure>
+        <figure><img src="screenshots/home.png" alt="Home: recent conversations and projects" loading="lazy"><figcaption><b>Home.</b> Pick up any recent Claude Code conversation, even ones started elsewhere.</figcaption></figure>
+        <figure><img src="screenshots/changes.png" alt="Changes: file list and diff" loading="lazy"><figcaption><b>Review changes.</b> Every uncommitted file as a diff, driven by the controller.</figcaption></figure>
+        <figure><img src="screenshots/voice.png" alt="The voice box while listening" loading="lazy"><figcaption><b>Voice.</b> On-device Whisper; about two seconds per prompt on a Deck.</figcaption></figure>
+        <figure><img src="screenshots/tutorial.png" alt="The interactive controls tour" loading="lazy"><figcaption><b>Hands-on tour.</b> Two minutes on first launch to learn the controls.</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="controls">
+    <div class="wrap split">
+      <div>
+        <span class="eyebrow">// controls</span>
+        <h2>Every button has a job</h2>
+        <p class="sub">A physical keyboard still works as usual. Deckhand reads the Deck's controller directly, so trackpads and back grips work whatever layout Steam uses.</p>
+        <div class="flow"><span class="b">Deck controller</span> (hidraw) ────┐
+<span class="b">Microphone</span> → <span class="g">Whisper, on the Deck</span> ─┤
+                                  ▼
+<span class="y">Deckhand</span> (Electron + xterm.js)
+   │ keys and text    ▲ screen and status
+   ▼                  │
+PTY  →  <span class="g">claude CLI, unmodified</span></div>
+      </div>
+      <table>
+        <tr><td><kbd>R2</kbd> hold</td><td>Push-to-talk, release to transcribe</td></tr>
+        <tr><td><kbd>A</kbd></td><td>Confirm, pick the highlighted option</td></tr>
+        <tr><td><kbd>B</kbd></td><td>Stop Claude, decline, back out</td></tr>
+        <tr><td><kbd>X</kbd></td><td>Claude Code's <code>/</code> command menu</td></tr>
+        <tr><td><kbd>Y</kbd></td><td>Cycle permission mode</td></tr>
+        <tr><td>Right pad</td><td>Prompt ring: slide to a prompt, click to send</td></tr>
+        <tr><td>Left pad</td><td>Draw circles to scroll</td></tr>
+        <tr><td><kbd>L5</kbd></td><td>Review uncommitted changes</td></tr>
+        <tr><td><kbd>L1</kbd> / <kbd>R1</kbd></td><td>Previous / next session</td></tr>
+        <tr><td><kbd>☰</kbd></td><td>Home: sessions, conversations, projects</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <span class="eyebrow">// install</span>
+      <h2>One command in Desktop Mode</h2>
+      <p class="sub">Open Konsole and run this. It downloads the latest AppImage into <code>~/Applications</code> and adds a menu entry. No root needed.</p>
+      <div class="install" style="margin:0">
+        <code id="cmd">curl -fsSL https://raw.githubusercontent.com/syed-usman/deckhand/main/scripts/install.sh | bash</code>
+        <button onclick="navigator.clipboard.writeText(document.getElementById('cmd').textContent);this.textContent='copied'">copy</button>
+      </div>
+      <ol class="steps" style="margin-top:28px">
+        <li><b>Add it to Steam:</b> Games → Add a Non-Steam Game → tick Deckhand. Run the install command again to give it its Steam artwork.</li>
+        <li><b>First launch</b> starts a two-minute controls tour and downloads the speech model in the background.</li>
+        <li><b>No Claude Code yet?</b> Home shows “install Claude Code”: press <kbd>A</kbd> twice to run the official installer, then run <code>claude</code> once to sign in.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="author">
+        <img class="avatar" src="https://github.com/syed-usman.png?size=200" alt="Syed Usman">
+        <div style="flex:1">
+          <b>Built by Syed Usman</b>, infrastructure engineer in Berlin.
+          <p>I wanted to code with Claude from the couch, with nothing but the controller. It's my daily driver. If it's useful to you too, a coffee keeps it going.</p>
+        </div>
+        <a href="https://buymeacoffee.com/syedusman"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" height="44" alt="Buy me a coffee"></a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <span class="grow">MIT licensed. No telemetry. Unofficial: Deckhand is not made, endorsed or supported by Anthropic or Valve. “Claude” and “Claude Code” are trademarks of Anthropic; “Steam Deck” is a trademark of Valve.</span>
+      <a href="https://github.com/syed-usman/deckhand">GitHub</a>
+      <a href="https://github.com/syed-usman/deckhand/issues">Issues</a>
+      <a href="https://syed-usman.github.io/">syed-usman.github.io</a>
+    </div>
+  </footer>
+</body>
+</html>

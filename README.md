@@ -14,6 +14,7 @@
 </p>
 
 <p align="center">
+  <a href="https://syed-usman.github.io/deckhand/"><b>Website</b></a> ·
   <a href="#install"><b>Install</b></a> ·
   <a href="#features">Features</a> ·
   <a href="#controls">Controls</a> ·
