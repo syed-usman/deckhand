@@ -77,20 +77,47 @@ function applyTheme(name, announce = false) {
   try { localStorage.setItem('deckhand.theme', t.name); } catch { /* private mode */ }
   if (announce) toast(`Theme: ${t.name}`);
 }
-// Text size for the whole app (Home, tour, cards and the terminal together), applied at once.
-const ZOOMS = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4];
+// Sizes: each one is laid out for the Deck's 1280×800 screen. The terminal grows most, so the
+// conversation stays the focus; the chrome grows a little, and the side panel keeps about the
+// same width on screen and turns compact, so the extra room goes to the terminal.
+const SIZES = [
+  { name: 'Medium', zoom: 1, term: 15, panel: 290 },
+  { name: 'Large', zoom: 1.1, term: 18, panel: 252 },
+  { name: 'Extra large', zoom: 1.2, term: 21, panel: 234, compact: true },
+  { name: 'Huge', zoom: 1.3, term: 24, panel: 222, compact: true },
+];
+function sizeIndex() {
+  const saved = localStorage.getItem('deckhand.size');
+  if (saved !== null && SIZES[+saved]) return +saved;
+  // From the old percentage sizes: the nearest preset.
+  const z = S.zoom || 1;
+  return SIZES.reduce((best, x, k) => (Math.abs(x.zoom - z) < Math.abs(SIZES[best].zoom - z) ? k : best), 0);
+}
 function applyZoom(z) {
   S.zoom = z;
   if (deck.setZoom) deck.setZoom(z);
   else document.documentElement.style.zoom = String(z);
   try { localStorage.setItem('deckhand.zoom', String(z)); } catch { /* private mode */ }
 }
+function applySize(i, setTerminal = true) {
+  const x = SIZES[i];
+  S.size = i;
+  applyZoom(x.zoom);
+  document.documentElement.style.setProperty('--panel', `${x.panel}px`);
+  document.body.classList.toggle('compact', !!x.compact);
+  if (setTerminal) {
+    // The terminal's font is in page pixels, which the zoom scales: aim for x.term on screen.
+    S.fontSize = Math.round(x.term / x.zoom);
+    for (const s of S.sessions) { s.term.options.fontSize = S.fontSize; s.fit.fit(); }
+    try { localStorage.setItem('deckhand.fontSize', String(S.fontSize)); } catch { /* private mode */ }
+  }
+  try { localStorage.setItem('deckhand.size', String(i)); } catch { /* private mode */ }
+}
 function stepZoom(dir) {
-  const i = ZOOMS.reduce((best, z, k) => (Math.abs(z - S.zoom) < Math.abs(ZOOMS[best] - S.zoom) ? k : best), 0);
-  const next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + dir))];
-  if (next === S.zoom) { toast(dir > 0 ? 'Already the largest size' : 'Already the smallest size'); return; }
-  applyZoom(next);
-  toast(`Text size ${Math.round(next * 100)}%`);
+  const next = Math.max(0, Math.min(SIZES.length - 1, S.size + dir));
+  if (next === S.size) { toast(dir > 0 ? 'Already the largest size' : 'Already the smallest size'); return; }
+  applySize(next);
+  toast(`Size: ${SIZES[next].name}`);
 }
 function cycleTheme(dir) {
   const i = THEMES.findIndex((t) => t.name === S.theme);
@@ -98,7 +125,7 @@ function cycleTheme(dir) {
 }
 
 applyTheme(S.theme);
-applyZoom(S.zoom);
+applySize(sizeIndex(), localStorage.getItem('deckhand.size') === null && !localStorage.getItem('deckhand.fontSize'));
 
 // ------------------------------------------------------------------ sessions
 const KEYS = { ENTER: '\r', ESC: '\x1b', TAB: '\t', SHIFT_TAB: '\x1b[Z' };
@@ -263,12 +290,23 @@ function scan(s) {
       sfx('ask');
       if (config.rumble !== false) pad.rumble(0.55, 0.8, 200);
       if (active() !== s) toast(`${s.name}: Claude is asking for permission`);
+      // Still waiting a minute later: one reminder.
+      clearTimeout(s.askRemind);
+      s.askRemind = setTimeout(() => { if (s.status === 'asking') { sfx('ask'); toast(`${s.name}: Claude is still waiting for you`); } }, 60000);
     } else if (prev === 'working' && next === 'idle') {
-      sfx('done');
-      if (config.rumble !== false) pad.rumble(0.25, 0.5, 110);
-      if (active() !== s) toast(`${s.name}: Claude finished`);
+      // The done chime waits 1.5 s, so a pause between Claude's steps doesn't ring it, and
+      // skips work that took under 3 s.
+      const since = s.workSince || Date.now();
+      clearTimeout(s.doneTimer);
+      s.doneTimer = setTimeout(() => {
+        if (s.status !== 'idle' || Date.now() - since < 4500) return;
+        sfx('done');
+        if (config.rumble !== false) pad.rumble(0.25, 0.5, 110);
+        if (active() !== s) toast(`${s.name}: Claude finished`);
+      }, 1500);
       S.git.delete(s.cwd);
     }
+    if (next !== 'asking') clearTimeout(s.askRemind);
     renderTabs();
   }
   if (askChanged || next !== prev) renderAsk();
@@ -800,7 +838,7 @@ function settingsItems() {
   return [
     { kind: 'back', name: '‹ back' },
     { kind: 'theme', name: '◐ theme', end: S.theme, about: 'Zed’s built-in themes. <b>A</b> or <b>→</b>: next theme · <b>X</b> or <b>←</b>: previous. It changes as you press, and Deckhand remembers it.' },
-    { kind: 'textsize', name: 'Aa text size', end: `${Math.round(S.zoom * 100)}%`, about: 'Size of everything: Home, the tour, cards and the terminal. <b>A</b> or <b>→</b>: bigger · <b>X</b> or <b>←</b>: smaller. It changes as you press. In a session, hold <b>⧉</b> and press up or down to change only the terminal text.' },
+    { kind: 'textsize', name: 'Aa size', end: SIZES[S.size].name, about: 'Medium, Large, Extra large or Huge, each laid out for the Deck’s screen: the conversation grows most, the side panel stays slim. <b>A</b> or <b>→</b>: bigger · <b>X</b> or <b>←</b>: smaller. It changes as you press. In a session, hold <b>⧉</b> and press up or down to fine-tune only the terminal text.' },
     { kind: 'usage', name: '▥ side panel', end: S.usagePanel ? 'on' : 'off', about: 'A panel beside the terminal: what Claude is doing and its to-do list, other tabs waiting for you, what is left of the context and your plan limits, git with CI and pull request badges, and the battery and clock. <b>A</b>: turn on or off.' },
     { kind: 'fullscreen', name: '⛶ toggle fullscreen' },
     { kind: 'tutorial', name: '? controls tour', about: 'The two-minute tour of every control.' },

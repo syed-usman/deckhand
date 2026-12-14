@@ -91,6 +91,15 @@ body.no-tabs .stage { top: var(--top); }
 .usage .dotc.asking { background: var(--yellow); }
 .usage .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .usage .sub .k { transform: scale(.85); }
+/* Extra large and Huge: a slimmer panel, so the terminal keeps the room */
+.compact .usage-body { padding: 0 12px; }
+.compact .usage-foot { padding: 7px 12px; }
+.compact .usage .w { padding: 8px 0 9px; }
+.compact .usage .ring-w { width: 64px; }
+.compact .usage .ring-w svg { width: 50px; height: 50px; }
+.compact .usage .ring-w span { display: none; }
+.compact .usage .where, .compact .usage .gpr, .compact .usage .more { display: none; }
+.compact .status .left { display: none; }
 /* what is left: three rings on one line */
 .usage .rings { display: flex; justify-content: space-between; margin-top: 10px; }
 .usage .ring-w { width: 76px; display: flex; flex-direction: column; align-items: center; text-align: center; }

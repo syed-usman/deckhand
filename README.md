@@ -66,7 +66,7 @@ A Steam Deck is a capable Linux PC you can hold, but its on-screen keyboard is n
 - **Works with any controller layout.** Deckhand reads the Deck's controller directly (Linux hidraw), so trackpads and back grips work whatever layout Steam uses.
 - **Screen stays on** while you use it or Claude is working, and hands back to the system's own timers after 15 idle minutes.
 - **Restart and reopen.** Home → ⟳ restart brings Deckhand back with your tabs and conversations, also after an update.
-- **Looks like a code editor, not a game.** Zed's One Dark and other Zed themes, Lilex and IBM Plex Sans, a status bar of button hints, text size from 80 to 140%.
+- **Looks like a code editor, not a game.** Zed's One Dark and other Zed themes, Lilex and IBM Plex Sans, a status bar of button hints, four sizes from Medium to Huge, each laid out for the Deck's screen.
 
 ## Install
 
