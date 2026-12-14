@@ -4,98 +4,245 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Deckhand: code with Claude on a Steam Deck, no keyboard</title>
-  <meta name="description" content="Push-to-talk prompts, a trackpad prompt ring and button approvals for Claude Code on the Steam Deck. On-device voice, no telemetry, MIT licensed.">
+  <meta name="description" content="Push-to-talk prompts, a trackpad prompt ring and button approvals for Claude Code on the Steam Deck. On-device voice, no telemetry, free and open source.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://syed-usman.github.io/deckhand/">
   <meta property="og:title" content="Deckhand: code with Claude on a Steam Deck">
   <meta property="og:description" content="Hold a trigger and say what you want. Claude Code does it; you approve with A.">
   <meta property="og:image" content="https://syed-usman.github.io/deckhand/art/social.png">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#1f1e1d">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #1f1e1d; --bg2: #262624; --panel: #30302e; --line: #42413d; --text: #ece8df; --muted: #b5b1a6;
-      --blue: #d97757; --green: #a1c181; --yellow: #dec184; --red: #d07277; --purple: #b477cf;
-      --mono: 'IBM Plex Mono', ui-monospace, monospace;
+      --bg: #1a1918; --bg2: #211f1e; --card: #262422; --card2: #2c2a27; --line: #3a3834; --line2: #2f2d2a;
+      --text: #ede9e0; --muted: #b3ada2; --faint: #858077;
+      --accent: #d97757; --accent2: #e8906f; --accent-dim: #d977571f; --cream: #f5f0e6;
+      --green: #9fbf7a; --yellow: #e3bd73; --red: #e07a6f; --blue: #7aa7d6;
+      --sans: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, monospace;
     }
     * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
-    body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 'IBM Plex Sans', system-ui, sans-serif; }
-    body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-      background: linear-gradient(#ffffff05 1px, transparent 1px) 0 0 / 40px 40px,
-                  linear-gradient(90deg, #ffffff05 1px, transparent 1px) 0 0 / 40px 40px; }
-    a { color: var(--blue); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    code, pre, kbd { font-family: var(--mono); }
-    kbd { display: inline-block; min-width: 1.7em; text-align: center; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--line); border-bottom-width: 2px; background: var(--panel); font-size: .82em; color: var(--text); }
-    .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+    html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+    a { color: inherit; text-decoration: none; }
+    img { max-width: 100%; }
+    code { font: 500 .9em var(--mono); color: var(--accent2); }
+    kbd { display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 6px; border-radius: 6px; background: var(--card2); border: 1px solid var(--line); border-bottom-width: 2px; font: 600 12.5px var(--mono); color: var(--text); vertical-align: 1px; }
+    .wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; }
+    .bg-grid { position: absolute; inset: 0; pointer-events: none; background-image: linear-gradient(#ffffff07 1px, transparent 1px), linear-gradient(90deg, #ffffff07 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 75%); }
 
-    nav { position: sticky; top: 0; z-index: 10; background: #1f1e1de6; backdrop-filter: blur(10px); border-bottom: 1px solid #ffffff10; }
-    nav .wrap { display: flex; align-items: center; gap: 26px; height: 60px; }
-    nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); margin-right: auto; font-size: 18px; }
-    nav .brand img { width: 30px; height: 30px; }
-    nav a.link { color: var(--muted); font-size: 15px; }
-    nav a.link:hover { color: var(--text); text-decoration: none; }
-    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 8px; font-weight: 600; font-size: 15px; color: var(--text); border: 1px solid var(--line); background: var(--panel); }
-    .btn:hover { text-decoration: none; border-color: var(--blue); }
-    .btn.primary { background: var(--blue); border-color: var(--blue); color: #191817; }
-    .btn.primary:hover { background: #e48a6c; }
-    .btn svg { width: 18px; height: 18px; fill: currentColor; }
+    /* nav */
+    nav { position: sticky; top: 0; z-index: 50; background: #1a1918d9; backdrop-filter: blur(14px) saturate(1.2); border-bottom: 1px solid #ffffff0d; }
+    nav .wrap { display: flex; align-items: center; gap: 26px; height: 66px; }
+    .brand { display: flex; align-items: center; gap: 11px; font-weight: 700; font-size: 19px; letter-spacing: -.01em; }
+    .brand img { width: 32px; height: 32px; }
+    .links { display: flex; gap: 24px; margin-left: 18px; }
+    .links a { color: var(--muted); font-size: 15px; font-weight: 500; transition: color .15s; }
+    .links a:hover { color: var(--text); }
+    .grow { flex: 1; }
+    .btn { display: inline-flex; align-items: center; gap: 9px; padding: 10px 17px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: 600 15px var(--sans); cursor: pointer; transition: transform .15s, background .15s, border-color .15s, box-shadow .15s; white-space: nowrap; }
+    .btn:hover { transform: translateY(-1px); border-color: #55524c; background: var(--card2); }
+    .btn svg { width: 18px; height: 18px; flex: none; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #1a1310; box-shadow: 0 8px 30px #d9775740; }
+    .btn.primary:hover { background: var(--accent2); border-color: var(--accent2); }
+    .btn.lg { padding: 14px 22px; border-radius: 12px; font-size: 16px; }
+    .btn .two { display: flex; flex-direction: column; line-height: 1.2; text-align: left; }
+    .btn .two small { font: 500 12.5px var(--sans); opacity: .75; }
 
-    .hero { padding: 40px 0 24px; }
-    .hero img { width: 100%; display: block; border-radius: 16px; }
-    .hero .cta { display: flex; gap: 12px; flex-wrap: wrap; margin: 28px 0 0; justify-content: center; }
+    /* hero */
+    .hero { position: relative; padding: 76px 0 40px; overflow: hidden; }
+    .hero::before { content: ''; position: absolute; width: 900px; height: 700px; right: -200px; top: -120px; background: radial-gradient(closest-side, #d9775733, transparent); pointer-events: none; }
+    .hero .wrap { position: relative; display: grid; grid-template-columns: 1.02fr 1fr; gap: 44px; align-items: center; }
+    .hero .wrap > *, .split > *, .install > * { min-width: 0; }
+    .pill { display: inline-flex; align-items: center; gap: 10px; padding: 7px 14px 7px 12px; border-radius: 99px; background: var(--accent-dim); border: 1px solid #d9775740; color: var(--accent2); font: 500 13.5px var(--sans); }
+    .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 0 #d97757aa; animation: pulse 2s infinite; }
+    @keyframes pulse { 70% { box-shadow: 0 0 0 9px #d9775700; } 100% { box-shadow: 0 0 0 0 #d9775700; } }
+    h1 { margin: 22px 0 0; font: 700 clamp(40px, 5.2vw, 64px)/1.04 var(--sans); letter-spacing: -.035em; }
+    .grad { background: linear-gradient(100deg, #f2a283 0%, #d97757 45%, #c4603f 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .lead { margin: 22px 0 0; max-width: 540px; color: var(--muted); font-size: 19px; line-height: 1.6; }
+    .lead b { color: var(--text); font-weight: 600; }
+    .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 32px; }
+    .cmd { margin-top: 22px; max-width: 560px; display: flex; align-items: center; gap: 12px; padding: 11px 12px 11px 16px; border-radius: 12px; background: #141312; border: 1px solid var(--line2); }
+    .cmd .p { color: var(--accent); font: 600 14px var(--mono); }
+    .cmd code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13.5px; }
+    .copy { flex: none; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: 600 12.5px var(--sans); cursor: pointer; }
+    .copy:hover { border-color: var(--accent); }
+    .copy.ok { color: var(--green); border-color: #9fbf7a66; }
 
-    .install { max-width: 860px; margin: 36px auto 0; background: #191817; border: 1px solid var(--line); border-radius: 12px; display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
-    .install code { flex: 1; font-size: 14.5px; color: var(--green); overflow-x: auto; white-space: nowrap; }
-    .install code::before { content: "$ "; color: var(--muted); }
-    .install button { font: 500 13px var(--mono); padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
-    .install button:hover { border-color: var(--blue); }
-    .note { text-align: center; color: var(--muted); font-size: 14px; margin-top: 10px; }
+    /* the handheld */
+    .device { position: relative; width: 100%; aspect-ratio: 2.05; border-radius: 21% / 43%; background: linear-gradient(180deg, #3a3835, #262422 55%, #1f1d1b); box-shadow: 0 50px 100px #000a, inset 0 1px 0 #ffffff17, inset 0 -6px 20px #0006; }
+    .device .scr { position: absolute; left: 18%; right: 18%; top: 9.5%; bottom: 9.5%; border-radius: 8px; overflow: hidden; background: #000; box-shadow: 0 0 0 8px #121110, 0 0 0 9px #ffffff0d; }
+    .device .scr img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .7s; }
+    .device .scr img.on { opacity: 1; }
+    .device .stick { position: absolute; width: 8.2%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #46433f, #1b1a18 70%); box-shadow: 0 4px 10px #0009; top: 15%; }
+    .device .pad { position: absolute; width: 10.5%; aspect-ratio: 1; border-radius: 18%; background: #2a2826; box-shadow: inset 0 2px 5px #0009; bottom: 12%; }
+    .device .dpad, .device .abxy { position: absolute; width: 7.5%; aspect-ratio: 1; top: 44%; }
+    .device .dpad::before, .device .dpad::after { content: ''; position: absolute; background: #161514; border-radius: 3px; }
+    .device .dpad::before { left: 34%; width: 32%; height: 100%; } .device .dpad::after { top: 34%; height: 32%; width: 100%; }
+    .device .abxy i { position: absolute; width: 30%; aspect-ratio: 1; border-radius: 50%; background: #161514; }
+    .device .abxy i:nth-child(1) { left: 35%; top: 0; } .device .abxy i:nth-child(2) { left: 0; top: 35%; } .device .abxy i:nth-child(3) { right: 0; top: 35%; } .device .abxy i:nth-child(4) { left: 35%; bottom: 0; background: var(--accent); }
+    .shotdots { display: flex; justify-content: center; gap: 8px; margin-top: 22px; }
+    .shotdots button { width: 8px; height: 8px; padding: 0; border-radius: 99px; border: 0; background: #ffffff24; cursor: pointer; transition: width .3s, background .3s; }
+    .shotdots button.on { width: 26px; background: var(--accent); }
+    .caption { text-align: center; color: var(--faint); font-size: 14px; margin-top: 10px; min-height: 22px; }
 
-    section { padding: 72px 0; }
-    .eyebrow { font: 500 13px var(--mono); color: var(--blue); letter-spacing: 1px; }
-    h2 { font-size: clamp(28px, 3.4vw, 40px); line-height: 1.15; margin: 8px 0 14px; letter-spacing: -.5px; }
-    .sub { color: var(--muted); max-width: 720px; margin: 0 0 36px; }
+    /* stats strip */
+    .stats { border-top: 1px solid var(--line2); border-bottom: 1px solid var(--line2); background: #1d1c1b; }
+    .stats .wrap { display: grid; grid-template-columns: repeat(4, 1fr); }
+    .stat { padding: 30px 18px; text-align: center; border-right: 1px solid var(--line2); }
+    .stat:last-child { border-right: 0; }
+    .stat b { display: block; font: 700 34px/1.1 var(--sans); letter-spacing: -.02em; color: var(--cream); }
+    .stat b em { font-style: normal; color: var(--accent); }
+    .stat span { color: var(--faint); font-size: 14.5px; }
 
-    .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-    .card { background: var(--bg2); border: 1px solid #ffffff12; border-radius: 14px; padding: 24px; }
-    .card h3 { margin: 0 0 8px; font-size: 20px; }
-    .card p { margin: 0; color: var(--muted); font-size: 15.5px; }
+    /* sections */
+    section { position: relative; padding: 104px 0; }
+    section.alt { background: var(--bg2); border-top: 1px solid var(--line2); border-bottom: 1px solid var(--line2); }
+    .eyebrow { display: inline-block; font: 600 12.5px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+    h2 { margin: 12px 0 0; font: 700 clamp(30px, 3.6vw, 44px)/1.12 var(--sans); letter-spacing: -.028em; max-width: 780px; }
+    .sub { margin: 16px 0 0; max-width: 700px; color: var(--muted); font-size: 18px; }
+    .center { text-align: center; } .center h2, .center .sub { margin-left: auto; margin-right: auto; }
 
-    .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
-    figure { margin: 0; }
-    figure img { width: 100%; display: block; border-radius: 12px; border: 1px solid #ffffff14; box-shadow: 0 20px 50px #0006; }
-    figcaption { color: var(--muted); font-size: 14.5px; margin-top: 10px; }
-    figcaption b { color: var(--text); }
+    /* how it works */
+    .steps3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 54px; counter-reset: s; }
+    .step { position: relative; padding: 30px 28px 28px; border-radius: 18px; background: var(--card); border: 1px solid var(--line2); }
+    .step .n { position: absolute; top: 22px; right: 24px; font: 700 48px/1 var(--sans); color: #ffffff0a; }
+    .step .ic { display: inline-flex; gap: 6px; align-items: center; height: 46px; }
+    .step .ic kbd { height: 36px; min-width: 44px; font-size: 15px; border-radius: 9px; }
+    .step h3 { margin: 18px 0 8px; font-size: 21px; letter-spacing: -.01em; }
+    .step p { margin: 0; color: var(--muted); font-size: 16px; }
+    .wave { display: inline-flex; align-items: center; gap: 3px; height: 36px; margin-left: 6px; }
+    .wave i { width: 4px; border-radius: 2px; background: var(--accent); animation: wv 1.1s ease-in-out infinite; }
+    .wave i:nth-child(1) { height: 30%; } .wave i:nth-child(2) { height: 70%; animation-delay: .1s; } .wave i:nth-child(3) { height: 100%; animation-delay: .2s; } .wave i:nth-child(4) { height: 60%; animation-delay: .3s; } .wave i:nth-child(5) { height: 35%; animation-delay: .4s; }
+    @keyframes wv { 50% { transform: scaleY(.45); } }
+    .chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 8px; background: #141312; border: 1px solid var(--line2); font: 500 13.5px var(--mono); color: var(--muted); }
+    .chip .d { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s infinite; }
 
-    table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
-    td { padding: 11px 12px; border-bottom: 1px solid #ffffff10; vertical-align: top; }
-    td:first-child { white-space: nowrap; width: 1%; }
-    td:last-child { color: var(--muted); }
+    /* features */
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 54px; }
+    .feat { padding: 28px; border-radius: 18px; background: var(--card); border: 1px solid var(--line2); transition: border-color .2s, transform .2s, background .2s; }
+    .feat:hover { border-color: #d9775766; transform: translateY(-3px); background: var(--card2); }
+    .feat .ico { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 12px; background: var(--accent-dim); border: 1px solid #d9775733; color: var(--accent); }
+    .feat .ico svg { width: 23px; height: 23px; }
+    .feat h3 { margin: 18px 0 8px; font-size: 19px; letter-spacing: -.01em; }
+    .feat p { margin: 0; color: var(--muted); font-size: 15.5px; line-height: 1.6; }
 
-    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; align-items: start; }
-    ol.steps { padding-left: 22px; color: var(--muted); }
-    ol.steps li { margin-bottom: 12px; }
-    ol.steps b { color: var(--text); }
-    .flow { font: 14px/2 var(--mono); background: #191817; border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; color: var(--muted); overflow-x: auto; white-space: pre; }
-    .flow .b { color: var(--blue); } .flow .g { color: var(--green); } .flow .y { color: var(--yellow); }
+    /* showcase */
+    .tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 44px; }
+    .tabs button { padding: 9px 16px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 14.5px var(--sans); cursor: pointer; transition: all .15s; }
+    .tabs button:hover { color: var(--text); border-color: #55524c; }
+    .tabs button.on { background: var(--accent); border-color: var(--accent); color: #1a1310; }
+    .show { margin: 30px auto 0; max-width: 1000px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 40px 90px #0009; background: #000; }
+    .show .bar { display: flex; align-items: center; gap: 7px; padding: 11px 14px; background: #262422; border-bottom: 1px solid var(--line); }
+    .show .bar i { width: 11px; height: 11px; border-radius: 50%; background: #3f3c38; }
+    .show .bar span { margin-left: 10px; color: var(--faint); font: 13px var(--mono); }
+    .show img { display: block; width: 100%; }
+    .show-cap { max-width: 720px; margin: 20px auto 0; text-align: center; color: var(--muted); font-size: 16.5px; min-height: 52px; }
+    .show-cap b { color: var(--text); }
 
-    .author { display: flex; gap: 22px; align-items: center; background: var(--bg2); border: 1px solid #ffffff12; border-radius: 16px; padding: 26px; }
-    .author img.avatar { width: 88px; height: 88px; border-radius: 50%; }
-    .author p { margin: 4px 0 0; color: var(--muted); }
+    /* compare */
+    .tablebox { margin-top: 50px; border-radius: 18px; border: 1px solid var(--line); overflow-x: auto; background: var(--card); }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 15.5px; }
+    th, td { padding: 16px 20px; text-align: left; border-bottom: 1px solid var(--line2); vertical-align: top; }
+    tr:last-child td { border-bottom: 0; }
+    thead th { font: 600 13px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); background: #221f1e; }
+    th.us, td.us { background: #d977570f; border-left: 1px solid #d9775733; border-right: 1px solid #d9775733; }
+    thead th.us { color: var(--accent); background: #d977571c; }
+    td:first-child { color: var(--text); font-weight: 600; width: 26%; }
+    td { color: var(--muted); }
+    .y { color: var(--green); font-weight: 600; } .n { color: #a3796d; } .m { color: var(--yellow); }
 
-    footer { border-top: 1px solid #ffffff10; padding: 32px 0 48px; color: var(--muted); font-size: 14px; }
-    footer .wrap { display: flex; gap: 22px; flex-wrap: wrap; }
-    footer .grow { margin-right: auto; max-width: 640px; }
+    /* controls */
+    .split { display: grid; grid-template-columns: 1fr 1.05fr; gap: 56px; align-items: start; }
+    .keys { display: grid; gap: 2px; margin-top: 8px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line2); }
+    .keys div { display: grid; grid-template-columns: 132px 1fr; gap: 16px; align-items: center; padding: 13px 18px; background: var(--card); font-size: 15.5px; color: var(--muted); }
+    .keys div:nth-child(odd) { background: #242220; }
+    .keys b { color: var(--text); font-weight: 500; }
+    .arch { margin-top: 30px; padding: 26px; border-radius: 16px; background: #141312; border: 1px solid var(--line2); display: grid; gap: 0; justify-items: center; font: 14px var(--mono); }
+    .arch .row { display: flex; gap: 12px; width: 100%; }
+    .arch .box { flex: 1; padding: 12px 14px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); text-align: center; color: var(--muted); }
+    .arch .box b { display: block; color: var(--text); font-weight: 600; }
+    .arch .box.hi { border-color: #d9775788; background: #d9775714; } .arch .box.hi b { color: var(--accent2); }
+    .arch .box.ok b { color: var(--green); }
+    .arch .link { display: flex; gap: 26px; align-items: center; justify-content: center; height: 46px; color: var(--faint); font-size: 12.5px; }
+    .arch .link i { width: 2px; height: 100%; background: linear-gradient(var(--line), #d9775788); }
 
-    @media (max-width: 860px) {
-      .three, .shots, .split { grid-template-columns: 1fr; }
-      nav a.link { display: none; }
+    /* trust */
+    .trust { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 50px; }
+    .trust div { padding: 24px; border-radius: 16px; border: 1px solid var(--line2); background: var(--card); }
+    .trust b { display: block; font-size: 17px; margin-bottom: 6px; }
+    .trust span { color: var(--muted); font-size: 15px; }
+
+    /* install */
+    .install { display: grid; grid-template-columns: 1fr 1fr; gap: 46px; align-items: start; margin-top: 46px; }
+    .term { border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #141312; box-shadow: 0 30px 70px #0008; }
+    .term .bar { display: flex; align-items: center; gap: 7px; padding: 11px 14px; background: #262422; border-bottom: 1px solid var(--line2); }
+    .term .bar i { width: 11px; height: 11px; border-radius: 50%; background: #3f3c38; }
+    .term .bar span { flex: 1; text-align: center; color: var(--faint); font: 13px var(--mono); margin-right: 40px; }
+    .term pre { margin: 0; padding: 20px 22px; font: 14px/1.85 var(--mono); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .term pre .a { color: var(--accent); } .term pre .g { color: var(--green); } .term pre .c { color: var(--cream); }
+    ol.how { margin: 0; padding: 0; list-style: none; counter-reset: i; display: grid; gap: 14px; }
+    ol.how li { counter-increment: i; display: grid; grid-template-columns: 38px 1fr; gap: 14px; padding: 18px 20px; border-radius: 14px; background: var(--card); border: 1px solid var(--line2); color: var(--muted); font-size: 16px; }
+    ol.how li::before { content: counter(i); display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent-dim); border: 1px solid #d9775744; color: var(--accent); font: 700 14px var(--mono); }
+    ol.how b { color: var(--text); }
+
+    /* faq */
+    .faq { max-width: 820px; margin: 46px auto 0; display: grid; gap: 12px; }
+    details { border-radius: 14px; border: 1px solid var(--line2); background: var(--card); transition: border-color .2s; }
+    details[open] { border-color: #d9775755; }
+    summary { list-style: none; cursor: pointer; padding: 19px 22px; font-weight: 600; font-size: 17px; display: flex; align-items: center; gap: 12px; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: '+'; margin-left: auto; color: var(--accent); font: 500 22px var(--mono); transition: transform .2s; }
+    details[open] summary::after { transform: rotate(45deg); }
+    details p { margin: 0; padding: 0 22px 20px; color: var(--muted); font-size: 16px; }
+
+    /* cta */
+    .ctabox { position: relative; overflow: hidden; text-align: center; padding: 72px 30px; border-radius: 28px; background: linear-gradient(160deg, #2b2724, #1f1d1b); border: 1px solid #d9775740; }
+    .ctabox::before { content: ''; position: absolute; width: 700px; height: 400px; left: 50%; top: -180px; transform: translateX(-50%); background: radial-gradient(closest-side, #d9775755, transparent); }
+    .ctabox > * { position: relative; }
+    .ctabox img { width: 92px; height: 92px; filter: drop-shadow(0 16px 30px #d9775766); }
+    .ctabox h2 { margin: 24px auto 0; }
+    .ctabox p { margin: 14px auto 0; max-width: 560px; color: var(--muted); font-size: 18px; }
+    .ctabox .actions { justify-content: center; }
+
+    /* author */
+    .author { display: flex; gap: 26px; align-items: center; margin-top: 64px; padding: 30px; border-radius: 20px; background: var(--card); border: 1px solid var(--line2); }
+    .author .av { width: 84px; height: 84px; border-radius: 50%; border: 2px solid #d9775766; }
+    .author p { margin: 6px 0 0; color: var(--muted); font-size: 16px; }
+    .author b { font-size: 18px; }
+    .author .lnk { display: flex; gap: 16px; margin-top: 10px; font-size: 15px; }
+    .author .lnk a { color: var(--accent2); }
+    .author .lnk a:hover { text-decoration: underline; }
+
+    footer { padding: 40px 0 56px; color: var(--faint); font-size: 14px; border-top: 1px solid var(--line2); }
+    footer .wrap { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+    footer .note { flex: 1; min-width: 300px; }
+    footer a:hover { color: var(--text); }
+
+    .reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s, transform .7s; }
+    .reveal.in { opacity: 1; transform: none; }
+    @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; } * { animation: none !important; transition: none !important; } }
+
+    @media (max-width: 980px) {
+      .hero .wrap, .split, .install { grid-template-columns: 1fr; }
+      .grid, .steps3 { grid-template-columns: 1fr 1fr; }
+      .trust { grid-template-columns: 1fr 1fr; }
+      .links { display: none; }
+    }
+    @media (max-width: 640px) {
+      .grid, .steps3, .trust { grid-template-columns: 1fr; }
+      .stats .wrap { grid-template-columns: 1fr 1fr; }
+      .stat:nth-child(2) { border-right: 0; }
       .author { flex-direction: column; text-align: center; }
+      .author .lnk { justify-content: center; }
+      nav .btn.star span { display: none; }
+      section { padding: 76px 0; }
+      .actions .btn.lg { flex: 1 1 100%; justify-content: center; }
+      .arch { padding: 16px; font-size: 12.5px; } .arch .link { gap: 12px; }
+      .keys div { grid-template-columns: 104px 1fr; }
     }
   </style>
 </head>
@@ -103,129 +250,310 @@
   <nav>
     <div class="wrap">
       <a class="brand" href="#"><img src="icon.svg" alt="">Deckhand</a>
-      <a class="link" href="#features">Features</a>
-      <a class="link" href="#screens">Screens</a>
-      <a class="link" href="#controls">Controls</a>
-      <a class="link" href="#install">Install</a>
-      <a class="btn" href="https://github.com/syed-usman/deckhand">
-        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-        GitHub
+      <div class="links">
+        <a href="#how">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#compare">Compare</a>
+        <a href="#controls">Controls</a>
+        <a href="#faq">FAQ</a>
+      </div>
+      <span class="grow"></span>
+      <a class="btn star" href="https://github.com/syed-usman/deckhand">
+        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        <span>Star on GitHub</span>
       </a>
+      <a class="btn primary" href="#install">Install</a>
     </div>
   </nav>
 
   <header class="hero">
+    <div class="bg-grid"></div>
     <div class="wrap">
-      <img src="art/banner.png" alt="Deckhand: code with Claude on a Steam Deck. No keyboard. Voice on-device, trackpad prompts, button approvals.">
-      <div class="cta">
-        <a class="btn primary" href="#install">Install on your Deck</a>
-        <a class="btn" href="https://github.com/syed-usman/deckhand/releases/latest">Latest release</a>
-        <a class="btn" href="https://github.com/syed-usman/deckhand">
-          <svg viewBox="0 0 16 16"><path d="M8 .25a.75.75 0 01.673.418l1.882 3.815 4.21.612a.75.75 0 01.416 1.279l-3.046 2.97.719 4.192a.75.75 0 01-1.088.791L8 12.347l-3.766 1.98a.75.75 0 01-1.088-.79l.72-4.194L.818 6.374a.75.75 0 01.416-1.28l4.21-.611L7.327.668A.75.75 0 018 .25z"/></svg>
-          Star on GitHub
-        </a>
+      <div>
+        <span class="pill"><span class="pulse"></span><span id="ver">Free and open source</span></span>
+        <h1>Code with Claude on a Steam&nbsp;Deck. <span class="grad">No&nbsp;keyboard.</span></h1>
+        <p class="lead">Hold a trigger and say what you want. <b>Claude Code does it; you approve with <kbd>A</kbd>.</b> Deckhand puts the real Claude Code CLI on the controls your Deck already has: voice, trackpads, face buttons and back grips.</p>
+        <div class="actions">
+          <a class="btn lg primary" href="#install">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span class="two">Install on your Deck<small>One command · AppImage · Free</small></span>
+          </a>
+          <a class="btn lg" href="https://github.com/syed-usman/deckhand">
+            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 .25a.75.75 0 01.673.418l1.882 3.815 4.21.612a.75.75 0 01.416 1.279l-3.046 2.97.719 4.192a.75.75 0 01-1.088.791L8 12.347l-3.766 1.98a.75.75 0 01-1.088-.79l.72-4.194L.818 6.374a.75.75 0 01.416-1.28l4.21-.611L7.327.668A.75.75 0 018 .25z"/></svg>
+            <span class="two">View on GitHub<small>MIT licensed</small></span>
+          </a>
+        </div>
+        <div class="cmd">
+          <span class="p">$</span>
+          <code class="c1">curl -fsSL https://raw.githubusercontent.com/syed-usman/deckhand/main/scripts/install.sh | bash</code>
+          <button class="copy" data-copy=".c1">Copy</button>
+        </div>
+      </div>
+      <div>
+        <div class="device" aria-label="Deckhand running on a handheld">
+          <span class="stick" style="left:5.5%"></span><span class="dpad" style="left:6%"></span><span class="pad" style="left:4.5%"></span>
+          <span class="stick" style="right:5.5%"></span><span class="abxy" style="right:6%"><i></i><i></i><i></i><i></i></span><span class="pad" style="right:4.5%"></span>
+          <div class="scr" id="scr"></div>
+        </div>
+        <div class="shotdots" id="dots"></div>
+        <div class="caption" id="cap"></div>
       </div>
     </div>
   </header>
 
-  <section id="features">
+  <div class="stats">
     <div class="wrap">
-      <span class="eyebrow">// why</span>
-      <h2>A capable Linux PC you can hold, minus the keyboard problem</h2>
-      <p class="sub">Deckhand puts every Claude Code interaction on the controls the Deck already has. Underneath runs the real <code>claude</code> CLI, unmodified, so new models, commands and MCP servers work the day Claude Code ships them.</p>
-      <div class="three">
-        <div class="card"><h3>🎙️ Talk</h3><p>Hold <kbd>R2</kbd>, speak, release. Whisper transcribes <b>on the Deck itself</b>; your voice never leaves the device.</p></div>
-        <div class="card"><h3>✅ Approve</h3><p>Permission prompts become a choice card: <kbd>A</kbd> yes, <kbd>Y</kbd> always, <kbd>B</kbd> no. The controller rumbles when Claude needs you.</p></div>
-        <div class="card"><h3>👀 Keep track</h3><p>A side panel shows Claude's plan, what's left of your limits, and git with CI and pull request badges.</p></div>
-        <div class="card"><h3>◎ Prompt ring</h3><p>Rest your thumb on the right trackpad and eight prompts appear around it. Slide and click to send. Make them your own.</p></div>
-        <div class="card"><h3>🔍 Review</h3><p><kbd>L5</kbd> opens every uncommitted file as a diff; hold <kbd>R2</kbd> to ask Claude about the one you're looking at.</p></div>
-        <div class="card"><h3>🎮 Made for the Deck</h3><p>Desktop Mode and Game Mode, Steam library artwork, all four back grips, and circular scrolling on the left trackpad.</p></div>
+      <div class="stat reveal"><b>0</b><span>keys to type</span></div>
+      <div class="stat reveal"><b>~2<em>s</em></b><span>voice to text, on the Deck</span></div>
+      <div class="stat reveal"><b>8</b><span>prompts under your thumb</span></div>
+      <div class="stat reveal"><b>100<em>%</em></b><span>real Claude Code underneath</span></div>
+    </div>
+  </div>
+
+  <section id="how">
+    <div class="wrap center">
+      <span class="eyebrow">How it works</span>
+      <h2>Talk, wait for the chime, press A.</h2>
+      <p class="sub">The Deck is a capable Linux PC you can hold, but its on-screen keyboard is no way to pair-program. So Deckhand doesn't use one.</p>
+      <div class="steps3">
+        <div class="step reveal" style="text-align:left"><span class="n">01</span>
+          <div class="ic"><kbd>R2</kbd><span class="wave"><i></i><i></i><i></i><i></i><i></i></span></div>
+          <h3>Hold a trigger and speak</h3>
+          <p>“Add a boss every tenth wave and give it a health bar.” Whisper turns it into text <b>on the Deck itself</b>; your voice never leaves the device.</p></div>
+        <div class="step reveal" style="text-align:left"><span class="n">02</span>
+          <div class="ic"><span class="chip"><span class="d"></span>Claude is working · 2/5</span></div>
+          <h3>Look away, listen for the chime</h3>
+          <p>The side panel follows Claude's plan step by step. A warm chime says it's done; two quick bells mean it needs you, even from another tab.</p></div>
+        <div class="step reveal" style="text-align:left"><span class="n">03</span>
+          <div class="ic"><kbd>A</kbd><kbd>Y</kbd><kbd>B</kbd></div>
+          <h3>Approve with a button</h3>
+          <p>Claude's permission prompts become a choice card: <kbd>A</kbd> yes, <kbd>Y</kbd> always, <kbd>B</kbd> no, or hold <kbd>R2</kbd> to say what to do instead.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="alt">
+    <div class="wrap center">
+      <span class="eyebrow">Features</span>
+      <h2>Every button has a job. None of them is a keyboard.</h2>
+      <p class="sub">Built for the Deck's 1280×800 screen and its controls, in Desktop Mode or Game Mode.</p>
+      <div class="grid" style="text-align:left">
+        <div class="feat reveal"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></div><h3>Push-to-talk prompts</h3><p>Hold <kbd>R2</kbd> or a back grip, speak, release. On-device Whisper, downloaded once and cached. Nothing is sent until you press <kbd>A</kbd>.</p></div>
+        <div class="feat reveal"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg></div><h3>A prompt ring under your thumb</h3><p>Rest your thumb on the right trackpad and eight prompts appear: run tests, review, commit, explain. Slide and click. Make them your own.</p></div>
+        <div class="feat reveal"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><rect x="3" y="4" width="18" height="16" rx="3"/></svg></div><h3>Permission cards</h3><p>Claude Code's own options, mirrored as a card you answer with the face buttons. The controller rumbles when Claude is waiting.</p></div>
+        <div class="feat reveal"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16M18 8h0M18 12h0"/></svg></div><h3>A side panel that keeps track</h3><p>Claude's to-do list, what's left of your context and plan limits as rings, and git with CI, pull request and sync badges.</p></div>
+        <div class="feat reveal"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 13 3.5 3.5 0 0 0 6 19z"/></svg></div><h3>Pick up from any device</h3><p>Continue recent conversations, including ones from your terminal or the Claude app, and cloud sessions from your laptop or phone.</p></div>
+        <div class="feat reveal"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="3"/></svg></div><h3>Review with the controller</h3><p><kbd>L5</kbd> opens every uncommitted file as a diff. Hold <kbd>R2</kbd> to ask Claude about the one you're looking at.</p></div>
+        <div class="feat reveal"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12a4 4 0 0 1 8 0"/></svg></div><h3>Trackpads that do something</h3><p>Trace circles on the left pad to scroll; faster circles go further. All four back grips are used, whatever controller layout Steam has.</p></div>
+        <div class="feat reveal"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="5"/><path d="M7 10v4M5 12h4"/><circle cx="16" cy="12" r="1"/></svg></div><h3>Desktop Mode and Game Mode</h3><p>Fullscreen from your Steam library, with its own artwork. The screen stays on while Claude works, and restart brings your tabs back.</p></div>
+        <div class="feat reveal"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg></div><h3>Looks like an editor, not a game</h3><p>A warm theme in Claude's colours plus Zed's themes, four sizes laid out for the Deck, and a status bar that shows what every button does.</p></div>
       </div>
     </div>
   </section>
 
   <section id="screens">
+    <div class="wrap center">
+      <span class="eyebrow">Tour</span>
+      <h2>See it on the Deck's screen.</h2>
+      <div class="tabs" id="tabs"></div>
+      <div class="show reveal"><div class="bar"><i></i><i></i><i></i><span id="showtitle">deckhand</span></div><img id="showimg" src="screenshots/permission.png" alt=""></div>
+      <p class="show-cap" id="showcap"></p>
+    </div>
+  </section>
+
+  <section id="compare" class="alt">
     <div class="wrap">
-      <span class="eyebrow">// screens</span>
-      <h2>Looks like a code editor, not a game</h2>
-      <p class="sub">Zed's One Dark and other Zed themes, Lilex and IBM Plex Sans, and a status bar of button hints.</p>
-      <div class="shots">
-        <figure><img src="screenshots/permission.png" alt="Claude asking to edit a file, shown as a choice card" loading="lazy"><figcaption><b>Permission card.</b> Claude Code's own options, answered with the face buttons.</figcaption></figure>
-        <figure><img src="screenshots/ring.png" alt="The prompt ring on the right trackpad beside the side panel" loading="lazy"><figcaption><b>Prompt ring and side panel.</b> Plan, limits and git at a glance.</figcaption></figure>
-        <figure><img src="screenshots/home.png" alt="Home: recent conversations and projects" loading="lazy"><figcaption><b>Home.</b> Pick up any recent Claude Code conversation, even ones started elsewhere.</figcaption></figure>
-        <figure><img src="screenshots/changes.png" alt="Changes: file list and diff" loading="lazy"><figcaption><b>Review changes.</b> Every uncommitted file as a diff, driven by the controller.</figcaption></figure>
-        <figure><img src="screenshots/voice.png" alt="The voice box while listening" loading="lazy"><figcaption><b>Voice.</b> On-device Whisper; about two seconds per prompt on a Deck.</figcaption></figure>
-        <figure><img src="screenshots/tutorial.png" alt="The interactive controls tour" loading="lazy"><figcaption><b>Hands-on tour.</b> Two minutes on first launch to learn the controls.</figcaption></figure>
+      <div class="center">
+        <span class="eyebrow">Compare</span>
+        <h2>The other ways to use Claude Code on a Deck.</h2>
+        <p class="sub">All of them run Claude Code. Only one was made for the hardware in your hands.</p>
+      </div>
+      <div class="tablebox reveal">
+        <table>
+          <thead><tr><th></th><th class="us">Deckhand</th><th>Konsole + on-screen keyboard</th><th>claude.ai/code in the browser</th></tr></thead>
+          <tbody>
+            <tr><td>Prompts</td><td class="us"><span class="y">✓ Voice</span>, on the Deck</td><td><span class="n">✗</span> Typed on the on-screen keyboard</td><td><span class="m">~</span> Typed on the on-screen keyboard</td></tr>
+            <tr><td>Approving Claude's actions</td><td class="us"><span class="y">✓</span> <kbd>A</kbd> / <kbd>Y</kbd> / <kbd>B</kbd> choice card</td><td><span class="m">~</span> Arrow keys and Enter</td><td><span class="m">~</span> Tap the page</td></tr>
+            <tr><td>Trackpads and back grips</td><td class="us"><span class="y">✓</span> Scroll, prompt ring, stop, review</td><td><span class="n">✗</span> Mouse only</td><td><span class="n">✗</span> Mouse only</td></tr>
+            <tr><td>Works on</td><td class="us">Your Deck's files and tools</td><td>Your Deck's files and tools</td><td>A cloud sandbox with your repository</td></tr>
+            <tr><td>Plugins, MCP servers, your settings</td><td class="us"><span class="y">✓</span> The real CLI, unmodified</td><td><span class="y">✓</span></td><td><span class="m">~</span> The web's feature set</td></tr>
+            <tr><td>Plan, limits and CI at a glance</td><td class="us"><span class="y">✓</span> Side panel</td><td><span class="n">✗</span></td><td><span class="n">✗</span></td></tr>
+            <tr><td>Hear when Claude is done or waiting</td><td class="us"><span class="y">✓</span> Chimes and rumble, every tab</td><td><span class="n">✗</span></td><td><span class="m">~</span> Browser notifications</td></tr>
+            <tr><td>Game Mode</td><td class="us"><span class="y">✓</span> Fullscreen, with Steam artwork</td><td><span class="m">~</span> Desktop Mode</td><td><span class="m">~</span> A browser window</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </section>
 
   <section id="controls">
     <div class="wrap split">
-      <div>
-        <span class="eyebrow">// controls</span>
-        <h2>Every button has a job</h2>
-        <p class="sub">A physical keyboard still works as usual. Deckhand reads the Deck's controller directly, so trackpads and back grips work whatever layout Steam uses.</p>
-        <div class="flow"><span class="b">Deck controller</span> (hidraw) ────┐
-<span class="b">Microphone</span> → <span class="g">Whisper, on the Deck</span> ─┤
-                                  ▼
-<span class="y">Deckhand</span> (Electron + xterm.js)
-   │ keys and text    ▲ screen and status
-   ▼                  │
-PTY  →  <span class="g">claude CLI, unmodified</span></div>
+      <div class="reveal">
+        <span class="eyebrow">Controls</span>
+        <h2>Built on Claude Code, not around it.</h2>
+        <p class="sub">Deckhand runs the official <code>claude</code> CLI in a real terminal and maps the controller onto the keys Claude Code already understands. New models, commands and MCP servers work the day Claude Code ships them.</p>
+        <div class="arch">
+          <div class="row"><div class="box"><b>Deck controller</b>read directly (hidraw)</div><div class="box"><b>Microphone</b>Whisper, on the Deck</div></div>
+          <div class="link"><span>buttons, pads</span><i></i><span>your words</span></div>
+          <div class="row"><div class="box hi"><b>Deckhand</b>Electron + xterm.js</div></div>
+          <div class="link"><span>keys and text ↓</span><i></i><span>↑ screen, status line</span></div>
+          <div class="row"><div class="box ok"><b>claude</b>the official CLI, unmodified</div></div>
+        </div>
       </div>
-      <table>
-        <tr><td><kbd>R2</kbd> hold</td><td>Push-to-talk, release to transcribe</td></tr>
-        <tr><td><kbd>A</kbd></td><td>Confirm, pick the highlighted option</td></tr>
-        <tr><td><kbd>B</kbd></td><td>Stop Claude, decline, back out</td></tr>
-        <tr><td><kbd>X</kbd></td><td>Claude Code's <code>/</code> command menu</td></tr>
-        <tr><td><kbd>Y</kbd></td><td>Cycle permission mode</td></tr>
-        <tr><td>Right pad</td><td>Prompt ring: slide to a prompt, click to send</td></tr>
-        <tr><td>Left pad</td><td>Draw circles to scroll</td></tr>
-        <tr><td><kbd>L5</kbd></td><td>Review uncommitted changes</td></tr>
-        <tr><td><kbd>L1</kbd> / <kbd>R1</kbd></td><td>Previous / next session</td></tr>
-        <tr><td><kbd>☰</kbd></td><td>Home: sessions, conversations, projects</td></tr>
-      </table>
+      <div class="keys reveal">
+        <div><span><kbd>R2</kbd> hold</span><b>Talk: release to transcribe, then <kbd>A</kbd> sends</b></div>
+        <div><span><kbd>A</kbd></span><b>Confirm, pick the highlighted option</b></div>
+        <div><span><kbd>B</kbd></span><b>Stop Claude, decline, back out</b></div>
+        <div><span><kbd>X</kbd></span><b>Claude Code's <code>/</code> command menu</b></div>
+        <div><span><kbd>Y</kbd></span><b>Cycle permission mode</b></div>
+        <div><span>Right pad</span><b>Prompt ring: slide to a prompt, click to send</b></div>
+        <div><span>Left pad</span><b>Draw circles to scroll</b></div>
+        <div><span><kbd>L5</kbd></span><b>Review uncommitted changes</b></div>
+        <div><span><kbd>R5</kbd> · <kbd>⧉</kbd>+<kbd>R5</kbd></span><b>Paste · copy Claude's last reply</b></div>
+        <div><span><kbd>L1</kbd> <kbd>R1</kbd></span><b>Previous / next tab</b></div>
+        <div><span><kbd>☰</kbd></span><b>Home: tabs, conversations, projects</b></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt">
+    <div class="wrap center">
+      <span class="eyebrow">Trust</span>
+      <h2>Your code stays yours.</h2>
+      <div class="trust" style="text-align:left">
+        <div class="reveal"><b>Voice stays on the Deck</b><span>Whisper runs locally. Only the speech model is downloaded, once.</span></div>
+        <div class="reveal"><b>No telemetry, no servers</b><span>Deckhand has no backend and phones nowhere.</span></div>
+        <div class="reveal"><b>No credentials stored</b><span>Sign-in, billing and updates stay with Claude Code itself.</span></div>
+        <div class="reveal"><b>Open source, MIT</b><span>Read every line on GitHub. Issues and pull requests welcome.</span></div>
+      </div>
     </div>
   </section>
 
   <section id="install">
     <div class="wrap">
-      <span class="eyebrow">// install</span>
-      <h2>One command in Desktop Mode</h2>
-      <p class="sub">Open Konsole and run this. It downloads the latest AppImage into <code>~/Applications</code> and adds a menu entry. No root needed.</p>
-      <div class="install" style="margin:0">
-        <code id="cmd">curl -fsSL https://raw.githubusercontent.com/syed-usman/deckhand/main/scripts/install.sh | bash</code>
-        <button onclick="navigator.clipboard.writeText(document.getElementById('cmd').textContent);this.textContent='copied'">copy</button>
+      <div class="center">
+        <span class="eyebrow">Install</span>
+        <h2>One command in Desktop Mode.</h2>
+        <p class="sub">Open Konsole and paste it. It downloads the latest release into <code>~/Applications</code> and adds a menu entry. No root, no compiler.</p>
       </div>
-      <ol class="steps" style="margin-top:28px">
-        <li><b>Add it to Steam:</b> Games → Add a Non-Steam Game → tick Deckhand. Run the install command again to give it its Steam artwork.</li>
-        <li><b>First launch</b> starts a two-minute controls tour and downloads the speech model in the background.</li>
-        <li><b>No Claude Code yet?</b> Home shows “install Claude Code”: press <kbd>A</kbd> twice to run the official installer, then run <code>claude</code> once to sign in.</li>
-      </ol>
+      <div class="install">
+        <div class="term reveal">
+          <div class="bar"><i></i><i></i><i></i><span>Konsole</span></div>
+<pre><span class="a">deck@steamdeck</span>:~$ <span class="c c2">curl -fsSL https://raw.githubusercontent.com/syed-usman/deckhand/main/scripts/install.sh | bash</span>
+Finding the latest Deckhand release…
+Downloading Deckhand-x86_64.AppImage…
+<span class="g">Installed:</span> /home/deck/Applications/Deckhand.AppImage
+
+Next:
+  1. Steam › Games › Add a Non-Steam Game…</pre>
+          <div style="padding:0 16px 16px"><button class="copy" data-copy=".c2" style="width:100%;padding:10px">Copy the command</button></div>
+        </div>
+        <ol class="how reveal">
+          <li><span><b>Add it to Steam.</b> Games → Add a Non-Steam Game → tick Deckhand. Run the command again to give it its Steam artwork.</span></li>
+          <li><span><b>Launch it.</b> A two-minute tour lights up each control as you press it, while the speech model downloads.</span></li>
+          <li><span><b>No Claude Code yet?</b> Home shows “install Claude Code”. Press <kbd>A</kbd> twice, then run <code>claude</code> once to sign in.</span></li>
+          <li><span><b>Updating</b> is the same command, then Home → ⚙ settings → restart. Your tabs come back.</span></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="alt">
+    <div class="wrap center">
+      <span class="eyebrow">FAQ</span>
+      <h2>Questions, answered.</h2>
+      <div class="faq" style="text-align:left">
+        <details><summary>Do I need a Claude subscription?</summary><p>You need what Claude Code itself needs: a Claude account that can use Claude Code, or an API key. Deckhand adds nothing on top and costs nothing.</p></details>
+        <details><summary>Is it official?</summary><p>No. Deckhand is a community project, not made, endorsed or supported by Anthropic or Valve. It runs Anthropic's official Claude Code CLI, unmodified.</p></details>
+        <details><summary>Does my voice leave the Deck?</summary><p>No. Speech is transcribed by Whisper on the Deck. The text goes to Claude only when you press <kbd>A</kbd>, exactly as if you had typed it.</p></details>
+        <details><summary>Does it work in Game Mode?</summary><p>Yes. Add it to Steam as a non-Steam game; it opens fullscreen with its own library artwork, and Steam's on-screen keyboard stays out of the way.</p></details>
+        <details><summary>Can I still use a keyboard?</summary><p>Of course. A physical keyboard works as usual, and F1–F8 stand in for the Deck-only buttons (⧉, L2, R2, ☰, L1, R1, L5, R5).</p></details>
+        <details><summary>Can I change the prompts on the ring?</summary><p>Yes, in the settings file: each prompt has a label and the text it sends. Everything else, from the voice model to the theme, is there too.</p></details>
+      </div>
     </div>
   </section>
 
   <section>
     <div class="wrap">
-      <div class="author">
-        <img class="avatar" src="https://github.com/syed-usman.png?size=200" alt="Syed Usman">
-        <div style="flex:1">
-          <b>Built by Syed Usman</b>, infrastructure engineer in Berlin.
-          <p>I wanted to code with Claude from the couch, with nothing but the controller. It's my daily driver. If it's useful to you too, a coffee keeps it going.</p>
+      <div class="ctabox reveal">
+        <img src="icon.svg" alt="Deckhand">
+        <h2>Put Claude in your hands.</h2>
+        <p>One command, two minutes of tour, and your Deck becomes the comfiest place to pair-program.</p>
+        <div class="actions">
+          <a class="btn lg primary" href="#install"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Install Deckhand</a>
+          <a class="btn lg" href="https://github.com/syed-usman/deckhand/releases/latest">Release notes</a>
         </div>
-        <a href="https://buymeacoffee.com/syedusman"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" height="44" alt="Buy me a coffee"></a>
+      </div>
+      <div class="author reveal">
+        <img class="av" src="https://github.com/syed-usman.png?size=200" alt="Syed Usman">
+        <div style="flex:1">
+          <b>Built by Syed Usman</b>, Senior Infrastructure Engineer in Berlin.
+          <p>I wanted to code with Claude from the couch, with nothing but the controller. Deckhand is my daily driver. If it's useful to you too, a coffee keeps it going.</p>
+          <div class="lnk"><a href="https://github.com/syed-usman">GitHub</a><a href="https://syed-usman.github.io">Website</a></div>
+        </div>
+        <a href="https://buymeacoffee.com/syedusman"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" height="46" alt="Buy me a coffee"></a>
       </div>
     </div>
   </section>
 
   <footer>
     <div class="wrap">
-      <span class="grow">MIT licensed. No telemetry. Unofficial: Deckhand is not made, endorsed or supported by Anthropic or Valve. “Claude” and “Claude Code” are trademarks of Anthropic; “Steam Deck” is a trademark of Valve.</span>
+      <span class="note">MIT licensed. No telemetry. Unofficial: Deckhand is not made, endorsed or supported by Anthropic or Valve. “Claude” and “Claude Code” are trademarks of Anthropic; “Steam Deck” is a trademark of Valve. Mostly written with Claude, directed and tested by a person.</span>
       <a href="https://github.com/syed-usman/deckhand">GitHub</a>
       <a href="https://github.com/syed-usman/deckhand/issues">Issues</a>
-      <a href="https://syed-usman.github.io/">syed-usman.github.io</a>
+      <a href="https://github.com/syed-usman/deckhand/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://buymeacoffee.com/syedusman">Buy me a coffee</a>
     </div>
   </footer>
+
+  <script>
+    const SHOTS = [
+      ['permission', 'Permission card', 'Claude Code’s own options, answered with <kbd>A</kbd>, <kbd>Y</kbd> or <kbd>B</kbd>. The controller rumbles when Claude is waiting.'],
+      ['ring', 'Prompt ring', 'Rest your thumb on the right trackpad, slide to a prompt, click. Beside it, the side panel: plan, limits and git.'],
+      ['voice', 'Voice', 'Hold <kbd>R2</kbd> and speak. Whisper runs on the Deck; <kbd>A</kbd> sends, nothing leaves before that.'],
+      ['home', 'Home', 'Recent conversations, from the Deck, your terminal or the Claude app, and your projects. One press to continue.'],
+      ['changes', 'Review changes', 'Every uncommitted file as a diff. Scroll with the trackpad, switch files with <kbd>L1</kbd> and <kbd>R1</kbd>.'],
+      ['tutorial', 'Hands-on tour', 'Two minutes on first launch: each control lights up and waits for you to press it.'],
+    ];
+    // hero: the handheld cycles through the screenshots
+    const scr = document.getElementById('scr'), dots = document.getElementById('dots'), cap = document.getElementById('cap');
+    let cur = 0, timer;
+    SHOTS.forEach(([f, t], i) => {
+      const img = new Image(); img.src = `screenshots/${f}.png`; img.alt = t; if (!i) img.className = 'on'; scr.append(img);
+      const b = document.createElement('button'); b.ariaLabel = t; if (!i) b.className = 'on'; b.onclick = () => { go(i); clearInterval(timer); }; dots.append(b);
+    });
+    function go(i) {
+      cur = i;
+      scr.querySelectorAll('img').forEach((im, k) => im.classList.toggle('on', k === i));
+      dots.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === i));
+      cap.textContent = SHOTS[i][1];
+    }
+    go(0);
+    timer = setInterval(() => go((cur + 1) % SHOTS.length), 3800);
+
+    // tour: tabs
+    const tabs = document.getElementById('tabs'), simg = document.getElementById('showimg'), scap = document.getElementById('showcap'), stitle = document.getElementById('showtitle');
+    SHOTS.forEach(([f, t, d], i) => {
+      const b = document.createElement('button'); b.textContent = t; if (!i) b.className = 'on';
+      b.onclick = () => { tabs.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); simg.src = `screenshots/${f}.png`; simg.alt = t; scap.innerHTML = `<b>${t}.</b> ${d}`; stitle.textContent = `deckhand · ${t.toLowerCase()}`; };
+      tabs.append(b);
+    });
+    tabs.firstChild.click();
+
+    // copy buttons
+    document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+      const text = document.querySelector(b.dataset.copy).textContent.trim();
+      try { await navigator.clipboard.writeText(text); } catch { const r = document.createRange(); r.selectNodeContents(document.querySelector(b.dataset.copy)); getSelection().removeAllRanges(); getSelection().addRange(r); }
+      const was = b.textContent; b.textContent = 'Copied'; b.classList.add('ok'); setTimeout(() => { b.textContent = was; b.classList.remove('ok'); }, 1600);
+    }));
+
+    // the latest version in the pill
+    fetch('https://api.github.com/repos/syed-usman/deckhand/releases/latest').then((r) => r.ok ? r.json() : null)
+      .then((d) => { if (d?.tag_name) document.getElementById('ver').textContent = `Deckhand ${d.tag_name} is out · free and open source`; }).catch(() => {});
+
+    // sections fade in as they scroll into view
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.12 });
+    document.querySelectorAll('.reveal').forEach((el, i) => { el.style.transitionDelay = `${(i % 3) * 70}ms`; io.observe(el); });
+  </script>
 </body>
 </html>
