@@ -18,7 +18,7 @@ const DEFAULTS = {
   fontSize: 15,
   // Starting theme, one of Zed's: One Dark, One Light, Ayu Dark, Ayu Mirage, Ayu Light,
   // Gruvbox Dark, Gruvbox Light. Changing it on Home (More → theme) is remembered over this.
-  theme: 'Deckhand',
+  theme: 'One Dark',
   // Side panel with context use and your plan's 5-hour and weekly limits. It works by giving
   // Claude Code sessions started here a status line command (overriding your own statusLine).
   usagePanel: true,

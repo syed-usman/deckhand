@@ -66,7 +66,7 @@ A Steam Deck is a capable Linux PC you can hold, but its on-screen keyboard is n
 - **Works with any controller layout.** Deckhand reads the Deck's controller directly (Linux hidraw), so trackpads and back grips work whatever layout Steam uses.
 - **Screen stays on** while you use it or Claude is working, and hands back to the system's own timers after 15 idle minutes.
 - **Restart and reopen.** Home → ⟳ restart brings Deckhand back with your tabs and conversations, also after an update.
-- **Looks like a code editor, not a game.** Deckhand's own warm theme in Claude's colours, plus Zed's One Dark and other Zed themes, Lilex and IBM Plex Sans, a status bar of button hints, four sizes from Medium to Huge, each laid out for the Deck's screen.
+- **Looks like a code editor, not a game.** Zed's One Dark and other Zed themes (plus a warm one in Claude's colours), Lilex and IBM Plex Sans, a status bar of button hints, four sizes from Medium to Huge, each laid out for the Deck's screen.
 
 ## Install
 
@@ -150,7 +150,7 @@ More in [docs/architecture.md](docs/architecture.md).
   "claudeArgs": [],                         // extra CLI flags for every session
   "projectRoots": ["~/Projects", "~/code"], // folders listed on the Home screen
   "usagePanel": true, // side panel (plan, limits, git); gives Deckhand's sessions a status line command
-  "theme": "Deckhand", // starting theme (or One Dark, Ayu Dark…); changing it on Home is remembered over this
+  "theme": "One Dark", // starting theme; changing it on Home is remembered over this; changing it on Home is remembered over this
   "browser": ["flatpak", "run", "com.google.Chrome"], // links and sign-in; [] = system default
   "fullscreen": "auto",                     // true, false, or "auto" (when launched from Steam)
   "fontSize": 15,

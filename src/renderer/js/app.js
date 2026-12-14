@@ -22,7 +22,7 @@ const S = {
   circ: { prev: null, t: 0, acc: 0, homeAcc: 0, tutAcc: 0, hideAt: 0 },
   selectCombo: false,
   fontSize: +(localStorage.getItem('deckhand.fontSize') || 0) || config.fontSize || 15,
-  theme: localStorage.getItem('deckhand.theme') || config.theme || 'Deckhand',
+  theme: localStorage.getItem('deckhand.theme') || config.theme || 'One Dark',
   zoom: +(localStorage.getItem('deckhand.zoom') || 0) || 1,
   usagePanel: (localStorage.getItem('deckhand.usagePanel') ?? String(config.usagePanel !== false)) === 'true',
   limits: null, // rate_limits from the newest status update: they're per account, not per session
