@@ -211,7 +211,8 @@ function restart(tabs) {
     // and a copy started from here would run outside Steam. So a small waiter runs as its own
     // systemd user unit, outside the game, and asks Steam to start Deckhand again once this one
     // has gone and Steam has noticed.
-    const wait = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done; sleep 3; exec steam steam://rungameid/${steamGame}`;
+    // If this process is somehow still there after 8 s, it is ended, so the relaunch can't stall.
+    const wait = `n=0; while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; n=$((n+1)); [ $n -eq 27 ] && kill -9 ${process.pid}; done; sleep 3; exec steam steam://rungameid/${steamGame}`;
     const argv = ['systemd-run', '--user', '--collect', '--quiet', `--unit=deckhand-relaunch-${process.pid}`, 'sh', '-c', wait];
     const r = spawnSync(host.IN_FLATPAK ? 'flatpak-spawn' : argv[0], host.IN_FLATPAK ? ['--host', ...argv] : argv.slice(1), { timeout: 8000, stdio: 'ignore' });
     diag(`restart through Steam (game ${steamGame}): ${r.status === 0 ? 'waiting to relaunch' : `systemd-run failed ${r.status ?? r.error?.message}`}`);
@@ -594,5 +595,11 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => { quitReason = quitReason || 'window closed'; app.quit(); });
+app.on('will-quit', () => diag('will-quit'));
+app.on('quit', (e, code) => diag(`quit (code ${code})`));
+let quitWatchdog;
 app.on('before-quit', () => {
+  // Quitting has once hung for minutes in Game Mode, leaving Steam stuck on "running". If the
+  // normal quit hasn't finished within 3 s, exit anyway.
+  if (!quitWatchdog) quitWatchdog = setTimeout(() => { diag('quit took over 3 s: exiting'); app.exit(0); }, 3000);
   diag(`quitting: ${quitReason || 'app quit'}`); padChild?.kill(); for (const { child } of sessions.values()) child.kill('SIGHUP'); });
