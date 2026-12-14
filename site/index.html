@@ -73,17 +73,20 @@
     .copy.ok { color: var(--green); border-color: #9fbf7a66; }
 
     /* the handheld */
-    .device { position: relative; width: 100%; aspect-ratio: 2.05; border-radius: 21% / 43%; background: linear-gradient(180deg, #3a3835, #262422 55%, #1f1d1b); box-shadow: 0 50px 100px #000a, inset 0 1px 0 #ffffff17, inset 0 -6px 20px #0006; }
-    .device .scr { position: absolute; left: 18%; right: 18%; top: 9.5%; bottom: 9.5%; border-radius: 8px; overflow: hidden; background: #000; box-shadow: 0 0 0 8px #121110, 0 0 0 9px #ffffff0d; }
-    .device .scr img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .7s; }
-    .device .scr img.on { opacity: 1; }
-    .device .stick { position: absolute; width: 8.2%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #46433f, #1b1a18 70%); box-shadow: 0 4px 10px #0009; top: 15%; }
-    .device .pad { position: absolute; width: 10.5%; aspect-ratio: 1; border-radius: 18%; background: #2a2826; box-shadow: inset 0 2px 5px #0009; bottom: 12%; }
-    .device .dpad, .device .abxy { position: absolute; width: 7.5%; aspect-ratio: 1; top: 44%; }
-    .device .dpad::before, .device .dpad::after { content: ''; position: absolute; background: #161514; border-radius: 3px; }
-    .device .dpad::before { left: 34%; width: 32%; height: 100%; } .device .dpad::after { top: 34%; height: 32%; width: 100%; }
-    .device .abxy i { position: absolute; width: 30%; aspect-ratio: 1; border-radius: 50%; background: #161514; }
-    .device .abxy i:nth-child(1) { left: 35%; top: 0; } .device .abxy i:nth-child(2) { left: 0; top: 35%; } .device .abxy i:nth-child(3) { right: 0; top: 35%; } .device .abxy i:nth-child(4) { left: 35%; bottom: 0; background: var(--accent); }
+    /* the handheld: Valve's Steam Deck line art (as in the app's controls map), a screenshot on its screen */
+    .deck { position: relative; width: 100%; aspect-ratio: 1024 / 414; margin: 34px 0; }
+    .deck > img.art { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .78; pointer-events: none; }
+    .deck .scr { position: absolute; left: 23.73%; top: 9.18%; width: 52.64%; height: 81.64%; overflow: hidden; background: #000; border-radius: 2px; box-shadow: 0 0 60px #d9775722; }
+    .deck .scr img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .7s; }
+    .deck .scr img.on { opacity: 1; }
+    .deck .part { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid var(--accent); background: #d9775733; box-shadow: 0 0 0 5px #d9775722, 0 0 22px #d9775788; opacity: 0; transition: opacity .4s; animation: glow 1.6s infinite; }
+    .deck .part.on { opacity: 1; }
+    @keyframes glow { 50% { box-shadow: 0 0 0 9px #d9775711, 0 0 30px #d97757aa; } }
+    .deck .chips { position: absolute; left: 0; right: 0; display: flex; justify-content: space-between; }
+    .deck .chips.top { top: -32px; } .deck .chips.bottom { bottom: -32px; }
+    .deck .chips span { display: flex; gap: 6px; }
+    .deck .chips b { font: 600 12px var(--mono); padding: 3px 9px; border-radius: 5px; border: 1px solid var(--line); background: var(--card); color: var(--faint); transition: all .3s; }
+    .deck .chips b.on { color: var(--text); border-color: var(--accent); background: #d977572e; box-shadow: 0 0 16px #d9775766; }
     .shotdots { display: flex; justify-content: center; gap: 8px; margin-top: 22px; }
     .shotdots button { width: 8px; height: 8px; padding: 0; border-radius: 99px; border: 0; background: #ffffff24; cursor: pointer; transition: width .3s, background .3s; }
     .shotdots button.on { width: 26px; background: var(--accent); }
@@ -290,10 +293,11 @@
         </div>
       </div>
       <div>
-        <div class="device" aria-label="Deckhand running on a handheld">
-          <span class="stick" style="left:5.5%"></span><span class="dpad" style="left:6%"></span><span class="pad" style="left:4.5%"></span>
-          <span class="stick" style="right:5.5%"></span><span class="abxy" style="right:6%"><i></i><i></i><i></i><i></i></span><span class="pad" style="right:4.5%"></span>
+        <div class="deck" id="deck" aria-label="Deckhand on a Steam Deck">
+          <div class="chips top"><span><b data-p="l2">L2</b><b data-p="l1">L1</b></span><span><b data-p="r1">R1</b><b data-p="r2">R2</b></span></div>
+          <img class="art" src="steamdeck.svg" alt="">
           <div class="scr" id="scr"></div>
+          <div class="chips bottom"><span><b data-p="l4">L4</b><b data-p="l5">L5</b></span><span><b data-p="r5">R5</b><b data-p="r4">R4</b></span></div>
         </div>
         <div class="shotdots" id="dots"></div>
         <div class="caption" id="cap"></div>
@@ -305,7 +309,7 @@
     <div class="wrap">
       <div class="stat reveal"><b>0</b><span>keys to type</span></div>
       <div class="stat reveal"><b>~2<em>s</em></b><span>voice to text, on the Deck</span></div>
-      <div class="stat reveal"><b>8</b><span>prompts under your thumb</span></div>
+      <div class="stat reveal"><b>8</b><span>prompts on one trigger</span></div>
       <div class="stat reveal"><b>100<em>%</em></b><span>real Claude Code underneath</span></div>
     </div>
   </div>
@@ -508,17 +512,26 @@ Next:
   </footer>
 
   <script>
+    // part: the control that slide is about (centres in the line art's 1024 × 414 units, or a shoulder/back chip).
+    const PARTS = { a: [959, 103.3, 16], ls: [162, 92, 40], start: [902, 32.4, 13], ltp: [152.6, 203, 52], rtp: [872, 203, 52] };
+    const HINT = { a: 'press A', l2: 'hold L2', r2: 'hold R2', start: 'press ☰', l5: 'press L5', ltp: 'draw circles on the left pad' };
     const SHOTS = [
-      ['permission', 'Permission card', 'Claude Code’s own options, answered with <kbd>A</kbd>, <kbd>Y</kbd> or <kbd>B</kbd>. The controller rumbles when Claude is waiting.'],
-      ['ring', 'Prompt ring', 'Hold <kbd>L2</kbd>, tilt the left stick to a prompt, release. Beside it, the side panel: plan, limits and git.'],
-      ['voice', 'Voice', 'Hold <kbd>R2</kbd> and speak. Whisper runs on the Deck; <kbd>A</kbd> sends, nothing leaves before that.'],
-      ['home', 'Home', 'Recent conversations, from the Deck, your terminal or the Claude app, and your projects. One press to continue.'],
-      ['changes', 'Review changes', 'Every uncommitted file as a diff. Scroll with the trackpad, switch files with <kbd>L1</kbd> and <kbd>R1</kbd>.'],
-      ['tutorial', 'Hands-on tour', 'Two minutes on first launch: each control lights up and waits for you to press it.'],
+      ['permission', 'Permission card', 'Claude Code’s own options, answered with <kbd>A</kbd>, <kbd>Y</kbd> or <kbd>B</kbd>. The controller rumbles when Claude is waiting.', 'a'],
+      ['ring', 'Prompt ring', 'Hold <kbd>L2</kbd>, tilt the left stick to a prompt, release. Beside it, the side panel: plan, limits and git.', 'l2'],
+      ['voice', 'Voice', 'Hold <kbd>R2</kbd> and speak. Whisper runs on the Deck; <kbd>A</kbd> sends, nothing leaves before that.', 'r2'],
+      ['home', 'Home', 'Recent conversations, from the Deck, your terminal or the Claude app, and your projects. One press to continue.', 'start'],
+      ['changes', 'Review changes', 'Every uncommitted file as a diff. Scroll with the trackpad, switch files with <kbd>L1</kbd> and <kbd>R1</kbd>.', 'l5'],
+      ['tutorial', 'Hands-on tour', 'Two minutes on first launch: each control lights up and waits for you to press it.', 'ltp'],
     ];
     // hero: the handheld cycles through the screenshots
     const scr = document.getElementById('scr'), dots = document.getElementById('dots'), cap = document.getElementById('cap');
     let cur = 0, timer;
+    const deck = document.getElementById('deck');
+    for (const [name, [x, y, r]] of Object.entries(PARTS)) {
+      const d = document.createElement('div'); d.className = 'part'; d.dataset.p = name;
+      Object.assign(d.style, { left: `${x / 10.24}%`, top: `${y / 4.14}%`, width: `${(2 * r) / 10.24}%`, height: `${(2 * r) / 4.14}%` });
+      deck.append(d);
+    }
     SHOTS.forEach(([f, t], i) => {
       const img = new Image(); img.src = `screenshots/${f}.png`; img.alt = t; if (!i) img.className = 'on'; scr.append(img);
       const b = document.createElement('button'); b.ariaLabel = t; if (!i) b.className = 'on'; b.onclick = () => { go(i); clearInterval(timer); }; dots.append(b);
@@ -527,7 +540,9 @@ Next:
       cur = i;
       scr.querySelectorAll('img').forEach((im, k) => im.classList.toggle('on', k === i));
       dots.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === i));
-      cap.textContent = SHOTS[i][1];
+      const p = SHOTS[i][3];
+      deck.querySelectorAll('[data-p]').forEach((el) => el.classList.toggle('on', el.dataset.p === p));
+      cap.textContent = `${SHOTS[i][1]} · ${HINT[p]}`;
     }
     go(0);
     timer = setInterval(() => go((cur + 1) % SHOTS.length), 3800);

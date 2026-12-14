@@ -20,25 +20,21 @@
   .chips { display: flex; gap: 10px; margin-top: 30px; flex-wrap: wrap; }
   .chips span { font: 500 13.5px/1 'Lilex Variable', Lilex, monospace; padding: 8px 11px; border: 1px solid #42413d; border-radius: 7px; color: #f5f0e6; background: #1f1e1dcc; }
   .chips span i { font-style: normal; color: #d97757; margin-right: 7px; }
-  /* a generic handheld, drawn here (not Valve's art) */
-  .device { position: absolute; right: -100px; top: 92px; width: 860px; height: 456px; border-radius: 120px; background: linear-gradient(180deg, #363431, #272523); box-shadow: 0 40px 90px rgba(0,0,0,.55), inset 0 1px 0 #ffffff14; }
-  .screen { position: absolute; left: 170px; top: 44px; width: 576px; height: 360px; border-radius: 10px; overflow: hidden; background: #000; box-shadow: 0 0 0 10px #141312; }
+  /* Valve's Steam Deck line art, as in the app's controls map, with a screenshot on its screen */
+  .device { position: absolute; right: -150px; top: 168px; width: 900px; height: 364px; }
+  .device > img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .8; }
+  .screen { position: absolute; left: 23.73%; top: 9.18%; width: 52.64%; height: 81.64%; overflow: hidden; background: #000; box-shadow: 0 0 80px #d9775733; }
   .screen img { width: 100%; height: 100%; display: block; }
-  .pad { position: absolute; width: 74px; height: 74px; border-radius: 16px; background: #2e2c29; box-shadow: inset 0 1px 3px #0008; left: 50px; top: 290px; }
-  .stick { position: absolute; width: 60px; height: 60px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #3f3c38, #1d1c1a); box-shadow: 0 3px 8px #0008; left: 58px; top: 70px; }
-  .dpad { position: absolute; left: 62px; top: 170px; width: 52px; height: 52px; }
-  .dpad::before, .dpad::after { content: ''; position: absolute; background: #1d1c1a; border-radius: 4px; }
-  .dpad::before { left: 17px; top: 0; width: 18px; height: 52px; } .dpad::after { top: 17px; left: 0; height: 18px; width: 52px; }
 </style></head><body>
 <div class="grid"></div>
 <div class="device">
-  <div class="stick"></div><div class="dpad"></div><div class="pad"></div>
+  <img src="../../src/renderer/img/steamdeck-front.svg" alt="">
   <div class="screen"><img src="../screenshots/permission.png" alt=""></div>
 </div>
 <div class="left">
   <div class="brand"><img src="../../build/icon.svg" alt=""><b>Deckhand</b></div>
   <h1>Code with Claude on a Steam Deck. <em>No keyboard.</em></h1>
   <p>Hold a trigger and say what you want. Claude Code does it; you approve with A.</p>
-  <div class="chips"><span><i>●</i>voice, on-device</span><span><i>◎</i>trackpad prompts</span><span><i>✓</i>button approvals</span></div>
+  <div class="chips"><span><i>●</i>voice, on-device</span><span><i>◎</i>chimes when done</span><span><i>✓</i>button approvals</span></div>
 </div>
 </body></html>

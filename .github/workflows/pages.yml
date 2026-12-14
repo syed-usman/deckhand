@@ -3,7 +3,7 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: [site/**, docs/art/**, docs/screenshots/**, build/icon.svg, .github/workflows/pages.yml]
+    paths: [site/**, docs/art/**, docs/screenshots/**, build/icon.svg, src/renderer/img/steamdeck-front.svg, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -28,6 +28,7 @@ jobs:
           mkdir -p _site
           cp site/index.html _site/
           cp build/icon.svg _site/icon.svg
+          cp src/renderer/img/steamdeck-front.svg _site/steamdeck.svg
           cp -r docs/art docs/screenshots _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
