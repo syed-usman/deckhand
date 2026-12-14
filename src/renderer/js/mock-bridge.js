@@ -69,18 +69,23 @@ export function createMockDeck() {
       { name: 'notes', path: '/home/deck/Projects/notes', git: false, mtime: Date.now() - 6 * 86400e3 },
     ],
     githubStatus: async () => ({ pr: { number: 14, title: 'Enemy waves and a boss every tenth wave', draft: false }, ci: { state: 'running', failed: 0, total: 2 } }),
-    sessionActivity: async () => ({ plan: { at: Date.now(), items: [
+    sessionActivity: async (id) => ({ plan: /notes$/.test(sessions.get(id)?.cwd || '') ? null : { at: Date.now(), items: [
       { text: 'Add an enemy spawner with growing waves', state: 'completed' },
       { text: 'Write tests for the spawner', state: 'completed' },
       { text: 'Make every tenth wave a boss wave', active: 'Making every tenth wave a boss wave', state: 'in_progress' },
       { text: 'Give the boss a health bar', state: 'pending' },
       { text: 'Run the tests and fix failures', state: 'pending' },
     ] }, recent: [
-      { tool: 'Bash', what: 'npm test -- spawner', at: Date.now() - 40e3 },
-      { tool: 'Edit', what: 'world.ts', at: Date.now() - 2 * 60e3 },
-      { tool: 'Write', what: 'spawner.test.ts', at: Date.now() - 4 * 60e3 },
-      { tool: 'Write', what: 'spawner.ts', at: Date.now() - 6 * 60e3 },
-      { tool: 'Grep', what: 'enemies.forEach', at: Date.now() - 9 * 60e3 },
+      { tool: 'Bash', what: 'npm test -- spawner', desc: 'Run the spawner tests', at: Date.now() - 12e3, end: 0 },
+      { tool: 'Edit', what: 'world.ts', at: Date.now() - 50e3, end: Date.now() - 48e3 },
+      { tool: 'Read', what: 'boss.ts', at: Date.now() - 70e3, end: Date.now() - 69e3 },
+      { tool: 'Grep', what: 'waveNumber', at: Date.now() - 80e3, end: Date.now() - 79e3 },
+      { tool: 'Write', what: 'spawner.test.ts', at: Date.now() - 4 * 60e3, end: Date.now() - 4 * 60e3 },
+      { tool: 'Bash', what: 'npx tsc --noEmit', desc: 'Type-check the game', at: Date.now() - 5 * 60e3, end: Date.now() - 5 * 60e3 + 9e3, err: true },
+      { tool: 'Write', what: 'spawner.ts', at: Date.now() - 6 * 60e3, end: Date.now() - 6 * 60e3 },
+    ], background: [
+      { id: 'b1', what: 'npm run dev', desc: 'Start the dev server', at: Date.now() - 7 * 60e3, end: 0, state: 'running' },
+      { id: 'b2', what: 'npm run build', desc: 'Build for production', at: Date.now() - 11 * 60e3, end: Date.now() - 9 * 60e3, state: 'done' },
     ] }),
     gitSummary: async (cwd) => (/notes$/.test(cwd) ? { git: false } : {
       git: true, branch: 'feat/enemies', add: 118, del: 9,
@@ -109,7 +114,7 @@ export function createMockDeck() {
     createSession: async ({ cwd, kind }) => {
       const id = nextId++;
       const path = cwd === '~' ? '/home/deck' : cwd;
-      sessions.set(id, { line: '', asking: false, paste: false });
+      sessions.set(id, { line: '', asking: false, paste: false, cwd: path });
       setTimeout(() => {
         if (kind === 'shell') { emit(id, `${GREEN}deck@steamdeck${RESET}:${path}$ `); return; }
         const W = 48;

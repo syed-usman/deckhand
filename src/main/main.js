@@ -239,7 +239,7 @@ function takeRestore() {
 // are read): Claude's recent actions, and its to-do list (TodoWrite, or TaskCreate/TaskUpdate).
 const activityCache = new Map(); // file -> { size, data }
 function activity(file) {
-  const none = { recent: [], plan: null };
+  const none = { recent: [], plan: null, background: [] };
   if (!file || !file.endsWith('.jsonl') || !path.resolve(file).includes(`${path.sep}.claude${path.sep}projects${path.sep}`)) return none;
   let fd;
   try {
@@ -292,24 +292,61 @@ function activity(file) {
     if (items && (!items.length || (items.every((t) => t.state === 'completed') && Date.now() - planAt > 10 * 60e3))) items = null;
     const plan = items ? { items: items.slice(0, 40).map((t) => ({ text: t.text.slice(0, 160), active: t.active.slice(0, 160), state: t.state })), at: planAt } : null;
 
-    // Recent actions: newest first.
-    const recent = [];
-    for (let i = lines.length - 1; i >= 0 && recent.length < 8; i--) {
-      if (!lines[i].includes('"tool_use"')) continue;
+    // Claude's steps, newest first: what, when, and whether it is still running or failed.
+    const NOT_STEP = /^(TodoWrite|TaskCreate|TaskUpdate|TaskList|TaskGet|TaskOutput)$/;
+    const label = (b) => {
+      const inp = b.input || {};
+      const f = inp.file_path || inp.notebook_path || inp.path || '';
+      return f ? path.basename(String(f))
+        : inp.command ? String(inp.command).split('\n')[0]
+          : inp.url ? String(inp.url).replace(/^https?:\/\//, '')
+            : inp.pattern || inp.query || inp.description || inp.prompt || '';
+    };
+    const uses = new Map(); // tool_use id -> step
+    const bg = new Map(); // background task id -> command
+    const resultText = (b) => (typeof b.content === 'string' ? b.content : (b.content || []).map((c) => c.text || '').join(' '));
+    const tail = Math.max(0, lines.length - 600);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const steps = i >= tail;
+      const isUse = steps && line.includes('"tool_use"');
+      const isResult = line.includes('"tool_result"') && (steps || line.includes('backgroundTaskId'));
+      // Not in Claude's own commands or their output, which can quote a notification.
+      const isNote = line.includes('<task-id>') && !line.includes('"tool_result"') && !line.includes('"tool_use"');
+      if (!isUse && !isResult && !isNote) continue;
       let e;
-      try { e = JSON.parse(lines[i]); } catch { continue; }
-      if (e.type !== 'assistant' || e.isSidechain || !Array.isArray(e.message?.content)) continue;
-      const blocks = e.message.content.filter((b) => b.type === 'tool_use' && !/^(TodoWrite|TaskCreate|TaskUpdate|TaskList|TaskGet)$/.test(b.name));
-      for (let j = blocks.length - 1; j >= 0 && recent.length < 8; j--) {
-        const b = blocks[j], inp = b.input || {};
-        const f = inp.file_path || inp.notebook_path || inp.path || '';
-        const what = f ? path.basename(String(f))
-          : inp.command ? String(inp.command).split('\n')[0]
-            : inp.pattern || inp.url || inp.query || inp.description || inp.prompt || '';
-        recent.push({ tool: String(b.name || ''), what: String(what).slice(0, 120), desc: b.name === 'Bash' && inp.description ? String(inp.description).slice(0, 120) : '', at: Date.parse(e.timestamp) || 0 });
+      try { e = JSON.parse(line); } catch { continue; }
+      if (e.isSidechain) continue;
+      const at = Date.parse(e.timestamp) || 0;
+      // A background command finished: Claude Code tells Claude with a <task-notification>.
+      if (isNote) {
+        for (const m of line.matchAll(/<task-id>(\w+)<\/task-id>[\s\S]{0,900}?<status>(\w+)<\/status>/g)) {
+          const t = bg.get(m[1]);
+          if (t && t.state === 'running') { t.state = m[2] === 'completed' ? 'done' : 'failed'; t.end = at; }
+        }
+      }
+      if (!Array.isArray(e.message?.content)) continue;
+      for (const b of e.message.content) {
+        if (b.type === 'tool_use' && e.type === 'assistant') {
+          if (NOT_STEP.test(b.name)) continue;
+          const inp = b.input || {};
+          uses.set(b.id, { id: b.id, tool: String(b.name || ''), what: String(label(b)).slice(0, 120), desc: b.name === 'Bash' && inp.description ? String(inp.description).slice(0, 120) : '', at, end: 0, err: false, bgCmd: inp.command ? { what: String(inp.command).split('\n')[0].slice(0, 120), desc: String(inp.description || '').slice(0, 120) } : null });
+        } else if (b.type === 'tool_result') {
+          const u = uses.get(b.tool_use_id);
+          if (u) { u.end = at; u.err = !!b.is_error; }
+          const id = e.toolUseResult?.backgroundTaskId || /^\s*Command (?:running in background with ID: (\w+)|was moved to the background \(ID: (\w+)\))/.exec(resultText(b))?.slice(1).find(Boolean);
+          if (id && !bg.has(id)) {
+            const cmd = u?.bgCmd || { what: 'a command', desc: '' };
+            bg.set(id, { id, what: cmd.what, desc: cmd.desc, at: u?.at || at, end: 0, state: 'running' });
+            if (u) u.bg = true;
+          }
+        }
       }
     }
-    const data = { recent, plan };
+    const recent = [...uses.values()].slice(-8).reverse().map(({ bgCmd, ...u }) => u);
+    // Background commands: running ones, and ones that finished in the last 15 minutes.
+    const background = [...bg.values()].filter((t) => t.state === 'running' || Date.now() - t.end < 15 * 60e3).slice(-6).reverse();
+    const data = { recent, plan, background };
     activityCache.set(file, { size, data });
     return data;
   } catch { return none; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* closed */ } }

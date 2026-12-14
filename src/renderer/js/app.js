@@ -371,10 +371,36 @@ function dur(ms) {
   const m = Math.round(ms / 60000);
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
 }
+// 9s, 1m 40s, 2h 5m: a running clock.
+function clock(ms) {
+  const t = Math.max(0, Math.round(ms / 1000));
+  if (t < 60) return `${t}s`;
+  if (t < 3600) return `${Math.floor(t / 60)}m${t % 60 ? ` ${t % 60}s` : ''}`;
+  return `${Math.floor(t / 3600)}h ${Math.floor((t % 3600) / 60)}m`;
+}
+// How long ago: now, 40s, 3m, 2h.
+const sinceText = (ms) => (ms < 10e3 ? 'now' : ms < 60e3 ? `${Math.round(ms / 1000)}s ago` : ms < 3600e3 ? `${Math.round(ms / 60e3)}m ago` : `${Math.round(ms / 3600e3)}h ago`);
+// The times in the panel tick every second without redrawing it.
+setInterval(() => {
+  const now = Date.now();
+  document.querySelectorAll('#usage-body [data-since]').forEach((el) => { el.textContent = clock(now - +el.dataset.since); });
+  document.querySelectorAll('#usage-body [data-ago]').forEach((el) => { el.textContent = sinceText(now - +el.dataset.ago); });
+}, 1000);
+const STEP_VERB = { Read: 'Read', Edit: 'Edit', MultiEdit: 'Edit', Write: 'Write', NotebookEdit: 'Edit', Grep: 'Search', Glob: 'Find', WebFetch: 'Fetch', WebSearch: 'Search web', Agent: 'Agent', Task: 'Agent', Skill: 'Skill' };
+function stepRow(t, working) {
+  const running = !t.end && working;
+  const state = running ? 'run' : t.err ? 'err' : !t.end ? 'stop' : 'ok';
+  const icon = { run: '<i class="sspin"></i>', err: '✕', stop: '–', ok: '✓' }[state];
+  const text = t.tool === 'Bash' ? `<span class="sc">${esc(t.desc || t.what)}</span>`
+    : `<b>${esc(STEP_VERB[t.tool] || t.tool.replace(/^mcp__[^_]+__/, ''))}</b> ${esc(t.what)}`;
+  const time = running ? `<span class="n" data-since="${t.at}">${clock(Date.now() - t.at)}</span>`
+    : t.end ? `<span class="n" data-ago="${t.end}">${sinceText(Date.now() - t.end)}</span>` : '<span class="n">stopped</span>';
+  return `<div class="${state}"><span class="si">${icon}</span><span class="stx">${text}</span>${time}</div>`;
+}
 async function loadActivity(s) {
   if (!deck.sessionActivity || !s || s.kind !== 'claude') return;
   const a = await deck.sessionActivity(s.id).catch(() => null);
-  if (a) s.plan = a.plan;
+  if (a) { s.plan = a.plan; s.recent = a.recent || []; s.background = a.background || []; }
   if (s === active()) renderUsage();
 }
 // Pull request and CI of the branch; the main process asks GitHub at most every 90 s.
@@ -483,11 +509,24 @@ function renderUsage() {
   // Git: branch and sync, pull request and checks, and what is uncommitted.
   if (g?.git) html += sec('git', gitCard(g, s.gh), g.branch ? `⎇ ${esc(g.branch)}` : '', 'git');
 
+  // Commands Claude runs in the background (its own, or ones you sent there with ⧉ + A).
+  const bgs = s.kind === 'claude' ? (s.background || []).filter((t) => t.state === 'running' || Date.now() - t.end < 15 * 60e3) : [];
+  if (bgs.length) {
+    const running = bgs.filter((t) => t.state === 'running').length;
+    html += sec('background', `<div class="steps">${bgs.map((t) => `<div class="${t.state === 'running' ? 'run' : t.state === 'failed' ? 'err' : 'ok'}"><span class="si">${t.state === 'running' ? '<i class="sspin"></i>' : t.state === 'failed' ? '✕' : '✓'}</span><span class="stx"><span class="sc">${esc(t.desc || t.what)}</span></span>${t.state === 'running' ? `<span class="n" data-since="${t.at}">${clock(Date.now() - t.at)}</span>` : `<span class="n">${t.state === 'failed' ? 'failed' : 'done'} · <span data-ago="${t.end}">${sinceText(Date.now() - t.end)}</span></span>`}</div>`).join('')}</div>`, running ? `${running} running` : '', 'bg');
+  }
+
+  // Claude's latest steps, newest first. The panel drops them first when space runs out.
+  const steps = s.kind === 'claude' ? (s.recent || []).filter((t) => !t.bg) : [];
+  if (steps.length) html += sec('steps', `<div class="steps">${steps.map((t) => stepRow(t, s.status === 'working')).join('')}</div>`, '', 'stepsw');
+
   const body = $('usage-body');
   body.innerHTML = html;
   // Never a scrollbar: drop changed files, then whole sections from the bottom, until it fits.
   const over = () => body.scrollHeight > body.clientHeight + 1;
   for (let guard = 0; over() && guard < 40; guard++) {
+    const step = body.querySelector('.stepsw .steps > div:last-child');
+    if (step && body.querySelectorAll('.stepsw .steps > div').length > 2) { step.remove(); continue; }
     const row = body.querySelector('.git .gfiles > div:last-child');
     if (row && body.querySelectorAll('.git .gfiles > div').length > 1) { row.remove(); continue; }
     const last = body.lastElementChild;
@@ -1921,11 +1960,12 @@ async function demoScreen(which) {
   if (which === 'tour') { startTutorial(); S.tut.i = +(params.get('step') || 4) - 1; renderTut(); return; }
   if (which === 'changes') { await openChanges('/home/deck/Projects/space-game'); return; }
   closeOverlay(true);
-  const s = await openSession({ cwd: '/home/deck/Projects/space-game' });
+  const s = await openSession({ cwd: which === 'steps' ? '/home/deck/Projects/notes' : '/home/deck/Projects/space-game' });
   if (!s) return;
   await new Promise((r) => setTimeout(r, 600));
   if (which === 'ask') { sendText('fix the spawner'); return; }
   if (which === 'background') { sendText('start the dev server'); return; }
+  if (which === 'steps') { sendText('start the dev server'); return; }
   if (which === 'voice') { S.comp.purpose = 'prompt'; openOverlay('composer'); renderComposerKeys(); $('composer').classList.add('listening'); $('composer-title').textContent = 'Listening…'; $('composer-sub').textContent = 'release R2 when you’re done'; $('composer-text').value = 'Now make every tenth wave a boss wave and give the boss a health bar'; return; }
   if (which === 'ring') { S.demo = true; openRing('l2'); setWheel(1); moveFinger(0.5, -0.45); }
 }

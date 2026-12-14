@@ -155,6 +155,22 @@ body.no-tabs .stage { top: var(--top); }
 .usage .plan .in_progress .pt { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 /* a tab waiting for you: its question under the name */
 .usage .acts .waiting { align-items: flex-start; }
+/* steps and background commands */
+.usage .steps { display: grid; gap: 6px; margin-top: 9px; }
+.usage .steps > div { display: flex; align-items: baseline; gap: 9px; min-width: 0; font: 13px/1.35 var(--sans); color: var(--muted); }
+.usage .steps .si { width: 12px; flex: none; text-align: center; font-family: var(--mono); color: var(--line-no); }
+.usage .steps .stx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usage .steps .stx b { color: var(--text); font-weight: 600; margin-right: 2px; }
+.usage .steps .stx .sc { color: var(--text); }
+.usage .steps .n { flex: none; font: 12px var(--mono); color: var(--faint); }
+.usage .steps .run { color: var(--strong); }
+.usage .steps .run .n { color: var(--accent); }
+.usage .steps .ok .si { color: var(--green); opacity: .8; }
+.usage .steps .err .si, .usage .steps .err .n { color: var(--red); }
+.usage .steps .stop { color: var(--faint); }
+.usage .steps .sspin { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--accent); border-right-color: transparent; animation: stepspin .9s linear infinite; vertical-align: -1px; }
+@keyframes stepspin { to { transform: rotate(360deg); } }
+.usage .bg .steps .run .stx { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .usage .acts .waiting .dotc { margin-top: 5px; }
 .usage .what small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.35; }
 .usage .lim { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; color: var(--muted); }

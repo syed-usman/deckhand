@@ -33,7 +33,7 @@ A Steam Deck is a capable Linux PC you can hold, but its on-screen keyboard is n
 <tr>
 <td width="33%" valign="top"><h3>🎙️ Talk</h3>Hold <kbd>R2</kbd>, speak, release. Whisper transcribes <b>on the Deck itself</b>; your voice never leaves the device.</td>
 <td width="33%" valign="top"><h3>✅ Approve</h3>Claude's permission prompts become a choice card: <kbd>A</kbd> yes, <kbd>Y</kbd> always, <kbd>B</kbd> no. The controller rumbles when Claude needs you.</td>
-<td width="33%" valign="top"><h3>👀 Keep track</h3>A side panel shows Claude's plan, what's left of your limits, and git with CI and pull request badges.</td>
+<td width="33%" valign="top"><h3>👀 Keep track</h3>A side panel shows Claude's plan and latest steps, commands running in the background, what's left of your limits, and git with CI and pull request badges.</td>
 </tr>
 </table>
 
@@ -54,7 +54,7 @@ A Steam Deck is a capable Linux PC you can hold, but its on-screen keyboard is n
 - **Trackpads that do something.** Trace circles on the left pad to scroll (faster circles scroll further). All four back grips are used.
 
 **Stay on top of the work**
-- **Side panel.** Whether Claude is working or needs you, Claude's to-do list as it works through it, other tabs waiting for you with what Claude is asking, what's left of the context and your 5-hour and weekly limits as rings, and git: GitHub-style badges for CI, the pull request and commits to push, plus the uncommitted files.
+- **Side panel.** Whether Claude is working or needs you, Claude's to-do list as it works through it, other tabs waiting for you with what Claude is asking, what's left of the context and your 5-hour and weekly limits as rings, and git: GitHub-style badges for CI, the pull request and commits to push, plus the uncommitted files. Below them, commands running in the background and Claude's latest steps, each with a live clock or how long ago.
 - **Review with the controller.** <kbd>L5</kbd> opens every uncommitted file as a diff; hold <kbd>R2</kbd> to ask Claude about the one you're looking at.
 - **Pick up where you left off.** Home lists recent Claude Code conversations, including ones started in a terminal or the Claude desktop app, with folder, branch and what you last said. <kbd>⧉</kbd> + <kbd>B</kbd> twice deletes one (it goes to the trash).
 - **Continue from another device.** Home → ☁ from another device lists your Claude Code cloud sessions, including ones your laptop or phone shares with Remote Control, and opens the one you pick on the Deck.
