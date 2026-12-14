@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Run in the background: when Claude Code offers Ctrl+B for a long-running command, a highlighted chip appears in the bottom bar. Press ⧉ + A, or click the chip or the words in the terminal.
+- The left trackpad (and right stick) scroll a long transcript in the voice box.
+- The bottom bar shows L2 for prompts, not the right trackpad.
+
 ## [0.1.3](https://github.com/syed-usman/deckhand/releases/tag/v0.1.3) · 2026-12-14
 
 - The right trackpad is a plain mouse cursor: point, click, and drag over the terminal to select (copied for R5). The prompt ring opens with L2 only, and mouse mode is gone.

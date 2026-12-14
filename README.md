@@ -95,7 +95,7 @@ Claude Code inside a distrobox or toolbox? Point `claudeCommand` at it (see [Set
 | <kbd>X</kbd> | Open Claude Code's `/` command menu (navigate with the D-pad) |
 | <kbd>Y</kbd> | Shift+Tab: cycle permission mode (normal / accept edits / plan) |
 | D-pad, left stick | Arrow keys: menus, options, prompt history |
-| Left trackpad | Draw circles to scroll (clockwise = down); click to jump to the latest output |
+| Left trackpad | Draw circles to scroll (clockwise = down), also through a long transcript in the voice box; click to jump to the latest output |
 | Right trackpad | Mouse cursor: point, click the pad to click, drag over the terminal to select text (copied for <kbd>R5</kbd>) |
 | Right stick | Scroll |
 | <kbd>R2</kbd> or <kbd>R4</kbd> (hold) | Push-to-talk, release to transcribe; then <kbd>A</kbd> sends |
@@ -104,6 +104,7 @@ Claude Code inside a distrobox or toolbox? Point `claudeCommand` at it (see [Set
 | <kbd>L5</kbd> | Changes: review uncommitted files as diffs |
 | <kbd>R5</kbd> | Paste what you copied (a link, a sign-in code) |
 | <kbd>⧉</kbd> + <kbd>R5</kbd> | Copy: the selected text, or else Claude's last reply |
+| <kbd>⧉</kbd> + <kbd>A</kbd> | Run the command Claude is waiting on in the background (Claude Code's Ctrl+B). A highlighted chip in the bottom bar shows when you can; you can also click it, or the words “ctrl+b to run in background”, with the right trackpad |
 | <kbd>L1</kbd> / <kbd>R1</kbd> | Previous / next session (tab). Close one with × on the tab, <kbd>X</kbd> on Home, or ⧉ + <kbd>B</kbd> |
 | <kbd>L3</kbd> / <kbd>R3</kbd> | Tab (autocomplete) / jump to latest output |
 | <kbd>☰</kbd> | Home: open sessions, recent conversations, projects |

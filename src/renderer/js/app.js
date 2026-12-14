@@ -158,6 +158,15 @@ async function openSession({ cwd, kind = 'claude', prompt, thread, web, typeOnly
   });
   // Plain URLs, including long ones that wrap over several lines (Claude's sign-in link).
   if (window.WebLinksAddon) term.loadAddon(new WebLinksAddon.WebLinksAddon((_e, uri) => openLink(uri)));
+  // Claude Code's "ctrl+b to run in background": click it (right trackpad) to do just that.
+  term.registerLinkProvider({
+    provideLinks(y, cb) {
+      const line = term.buffer.active.getLine(y - 1)?.translateToString(true) || '';
+      const m = /ctrl\+b to run in background/i.exec(line);
+      if (!m) return cb(undefined);
+      cb([{ text: m[0], range: { start: { x: m.index + 1, y }, end: { x: m.index + m[0].length, y } }, decorations: { underline: true, pointerCursor: true }, activate: () => toBackground(S.sessions.find((x) => x.term === term)) }]);
+    },
+  });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.loadAddon(new Unicode11Addon.Unicode11Addon());
@@ -232,6 +241,9 @@ deck.onExit((id, code) => {
 // Heuristics over the visible screen. They only change hints, cards, sounds and rumble;
 // every button still sends the same keys, so a missed match never blocks you.
 const WORKING_RE = /esc to interrupt/i;
+// Claude Code offers to move a long-running command to the background with Ctrl+B.
+const BG_RE = /ctrl\+b to run in background/i;
+const toBackground = (s) => { if (s) { deck.write(s.id, '\x02'); sfx('select'); toast('Moved to the background'); } };
 const OPTION_LINE = /^\s*[│|]?\s*([❯›>])?\s*(\d+)[.)]\s+(.*\S)\s*[│|]?\s*$/;
 
 function screenLines(s, n = 40) {
@@ -277,6 +289,8 @@ function scan(s) {
   const prev = s.status;
   const askChanged = JSON.stringify(ask) !== JSON.stringify(s.ask);
   s.ask = ask;
+  const canBg = next === 'working' && BG_RE.test(text);
+  if (canBg !== !!s.canBg) { s.canBg = canBg; if (s === active()) renderHud(); }
   if (askChanged && ask) S.askFocus = ask.options.findIndex((o) => o.n === ask.cursor);
   if (next !== prev) {
     s.status = next;
@@ -702,7 +716,7 @@ function renderHud() {
       left = s ? (s.status === 'asking' ? '● waiting for you' : s.status === 'working' ? 'claude is working' : s.status === 'exited' ? 'session ended' : 'ready') : '';
       if (s && s.status === 'asking' && s.ask) hints = [hint('DPAD', 'choose'), hint('A', 'confirm', 'A'), hint('Y', 'always', 'Y'), hint('B', 'no', 'B'), hint('R2', 'say instead', 'R2')];
       else hints = s
-        ? [hint('A', 'enter', 'A'), hint('B', 'esc', 'B'), hint('X', '/', 'X'), hint('Y', 'mode', 'Y'), hint('LP', 'scroll'), hint('RP', 'prompts'), hint('R2', 'talk', 'R2'), hint('L5', 'changes', 'L5'), hint('START', 'home', 'START')]
+        ? [s.canBg ? hint(['SELECT', 'A'], 'run in background', 'BG').replace('class="hint"', 'class="hint hot"') : '', hint('A', 'enter', 'A'), hint('B', 'esc', 'B'), hint('X', '/', 'X'), hint('Y', 'mode', 'Y'), hint('LP', 'scroll'), hint('L2', 'prompts'), hint('R2', 'talk', 'R2'), hint('L5', 'changes', 'L5'), hint('START', 'home', 'START')]
         : [hint('START', 'home', 'START')];
   }
   $('hud').innerHTML = `<span class="left">${esc(left)}</span>` + hints.join('');
@@ -710,6 +724,7 @@ function renderHud() {
 $('hud').addEventListener('click', (e) => {
   const b = e.target.closest('[data-btn]')?.dataset.btn;
   if (!b) return;
+  if (b === 'BG') { toBackground(active()); return; }
   onDown(b);
   if (b !== 'R2' && b !== 'L2') onUp(b);
   else setTimeout(() => onUp(b), b === 'R2' ? 3000 : 1);
@@ -1349,7 +1364,7 @@ const CALLOUTS = [
 ];
 const GRIPS = [
   ['L1 · R1', 'switch session'], ['L2', 'hold: prompt ring'], ['R2', 'hold to talk'], ['L4', 'stop Claude (esc)'],
-  ['L5', 'changes (git diff)'], ['R4', 'hold to talk'], ['R5', 'paste'], ['⧉ + R5', 'copy'], ['⧉ + ↑↓', 'text size'], ['⧉ + B', 'close tab'],
+  ['L5', 'changes (git diff)'], ['R4', 'hold to talk'], ['R5', 'paste'], ['⧉ + R5', 'copy'], ['⧉ + A', 'run a command in the background'], ['⧉ + ↑↓', 'text size'], ['⧉ + B', 'close tab'],
 ];
 function renderHelp() {
   $('help-sub').textContent = pad.source === 'direct' ? 'Reading the Deck’s controller directly, so any Steam controller layout works.' : pad.source === 'gamepad' ? 'Using Steam’s virtual gamepad: the trackpads and back grips need direct input (see settings).' : 'No controller input yet.';
@@ -1589,7 +1604,7 @@ function terminalDown(b) {
     if (b === 'Y' && n >= 3) { answerAsk(1); return; }
   }
   switch (b) {
-    case 'A': deck.write(s.id, KEYS.ENTER); break;
+    case 'A': if (pad.isHeld('SELECT')) { S.selectCombo = true; toBackground(s); break; } deck.write(s.id, KEYS.ENTER); break;
     case 'B': if (pad.isHeld('SELECT')) { S.selectCombo = true; requestClose(s); break; } deck.write(s.id, KEYS.ESC); break;
     case 'L4': deck.write(s.id, KEYS.ESC); break;
     case 'X': deck.write(s.id, '/'); break;
@@ -1783,6 +1798,7 @@ function scrollTarget(lines) {
   const s = active();
   if (!S.overlay && s) { if (inAppScreen(s)) wheel(s, lines); else s.term.scrollLines(lines); }
   else if (S.overlay === 'changes') $('ch-body').scrollTop += lines * 23;
+  else if (S.overlay === 'composer') $('composer-text').scrollTop += lines * 24;
 }
 
 function analog(now) {
@@ -1835,7 +1851,7 @@ function analog(now) {
         const whole = Math.trunc(c.acc);
         if (whole) { c.acc -= whole; scrollTarget(whole); }
       }
-      if (!S.overlay || S.overlay === 'changes') {
+      if (!S.overlay || S.overlay === 'changes' || S.overlay === 'composer') {
         spin.hidden = false;
         $('spin-arc').style.transform = `rotate(${(a * 180) / Math.PI - 30}deg)`;
         const dot = $('spin-dot');
@@ -1846,7 +1862,7 @@ function analog(now) {
         if (!S.overlay && s) {
           const buf = s.term.buffer.active;
           $('spin-sub').textContent = inAppScreen(s) ? 'scrolling Claude’s view' : buf.viewportY >= buf.baseY ? 'at the latest · click: latest' : `${buf.baseY - buf.viewportY} lines up · click: latest`;
-        } else $('spin-sub').textContent = 'diff';
+        } else $('spin-sub').textContent = S.overlay === 'composer' ? 'what you said' : 'diff';
         c.hideAt = now + 700;
       }
     }
@@ -1885,6 +1901,7 @@ async function demoScreen(which) {
   if (!s) return;
   await new Promise((r) => setTimeout(r, 600));
   if (which === 'ask') { sendText('fix the spawner'); return; }
+  if (which === 'background') { sendText('start the dev server'); return; }
   if (which === 'voice') { S.comp.purpose = 'prompt'; openOverlay('composer'); renderComposerKeys(); $('composer').classList.add('listening'); $('composer-title').textContent = 'Listening…'; $('composer-sub').textContent = 'release R2 when you’re done'; $('composer-text').value = 'Now make every tenth wave a boss wave and give the boss a health bar'; return; }
   if (which === 'ring') { S.demo = true; openRing('l2'); setWheel(1); moveFinger(0.5, -0.45); }
 }

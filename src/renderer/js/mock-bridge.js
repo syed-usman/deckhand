@@ -17,7 +17,11 @@ export function createMockDeck() {
     emit(id, `\r\n\r\n${ORANGE}✻${RESET} Thinking… ${DIM}(esc to interrupt)${RESET}`);
     setTimeout(() => {
       emit(id, '\r\x1b[2K');
-      if (/edit|fix|test|change/i.test(text)) {
+      if (/\b(server|dev|watch)\b/i.test(text)) {
+        // A command that keeps running: Claude Code offers Ctrl+B to move it to the background.
+        sessions.get(id).running = true;
+        emit(id, `${ORANGE}●${RESET} Bash(${BOLD}npm run dev${RESET})\r\n  ${DIM}⎿  vite ready on http://localhost:5173${RESET}\r\n     ${DIM}Running… (ctrl+b to run in background)${RESET}\r\n\r\n${ORANGE}✻${RESET} Running… ${DIM}(esc to interrupt)${RESET}`);
+      } else if (/edit|fix|test|change/i.test(text)) {
         const s = sessions.get(id);
         s.asking = true;
         emit(id, `${ORANGE}●${RESET} Update(${BOLD}src/player.ts${RESET})\r\n` +
@@ -128,6 +132,12 @@ export function createMockDeck() {
     write: (id, data) => {
       const s = sessions.get(id);
       if (!s) return;
+      if (s.running && (data === '\x02' || data === '\x1b')) {
+        s.running = false;
+        emit(id, '\r\x1b[2K\x1b[A\x1b[2K\x1b[A\x1b[2K\x1b[A\x1b[2K' + (data === '\x02' ? `     ${DIM}Running in the background${RESET}` : `     ${DIM}Interrupted${RESET}`));
+        prompt(id);
+        return;
+      }
       if (s.asking) {
         if (data === '\r') { s.asking = false; emit(id, `\r\n${GREEN}✓${RESET} Edit applied.`); prompt(id); }
         else if (data === '\x1b') { s.asking = false; emit(id, `\r\n${DIM}Edit declined.${RESET}`); prompt(id); }

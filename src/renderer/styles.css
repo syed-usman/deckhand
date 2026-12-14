@@ -54,6 +54,8 @@ code { font: 600 .95em var(--mono); color: var(--yellow); }
 .status .left { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hint { display: inline-flex; align-items: center; gap: 6px; color: var(--text); white-space: nowrap; cursor: pointer; }
 .hint .k + .k { margin-left: -2px; }
+.hint.hot { color: var(--accent); font-weight: 600; padding: 2px 8px 2px 4px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 16%, transparent); animation: hotpulse 1.6s ease-in-out infinite; }
+@keyframes hotpulse { 50% { background: color-mix(in srgb, var(--accent) 30%, transparent); } }
 
 .stage { position: fixed; left: 0; right: 0; top: calc(var(--top) + var(--tabs)); bottom: var(--bottom); overflow: hidden; }
 body.no-tabs .tabs { display: none; }
