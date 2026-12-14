@@ -55,7 +55,9 @@ A Steam Deck is a capable Linux PC you can hold, but its on-screen keyboard is n
 **Stay on top of the work**
 - **Side panel.** Whether Claude is working or needs you, Claude's to-do list as it works through it, other tabs waiting for you with what Claude is asking, what's left of the context and your 5-hour and weekly limits as rings, and git: GitHub-style badges for CI, the pull request and commits to push, plus the uncommitted files.
 - **Review with the controller.** <kbd>L5</kbd> opens every uncommitted file as a diff; hold <kbd>R2</kbd> to ask Claude about the one you're looking at.
-- **Pick up where you left off.** Home lists recent Claude Code conversations, including ones started in a terminal or the Claude desktop app, with folder, branch and what you last said.
+- **Pick up where you left off.** Home lists recent Claude Code conversations, including ones started in a terminal or the Claude desktop app, with folder, branch and what you last said. <kbd>⧉</kbd> + <kbd>B</kbd> twice deletes one (it goes to the trash).
+- **Continue from another device.** Home → ☁ from another device lists your Claude Code cloud sessions, including ones your laptop or phone shares with Remote Control, and opens the one you pick on the Deck.
+- **Copy and paste.** <kbd>⧉</kbd> + <kbd>R5</kbd> copies the selected text or Claude's last reply; <kbd>R5</kbd> pastes.
 - **Tabs.** Several Claude sessions and shells side by side; <kbd>L1</kbd>/<kbd>R1</kbd> switch, and background tabs chime when Claude finishes or asks.
 
 **Made for the Deck**
@@ -100,6 +102,7 @@ Claude Code inside a distrobox or toolbox? Point `claudeCommand` at it (see [Set
 | <kbd>L4</kbd> | Stop Claude (Esc), or back out of any screen |
 | <kbd>L5</kbd> | Changes: review uncommitted files as diffs |
 | <kbd>R5</kbd> | Paste what you copied (a link, a sign-in code) |
+| <kbd>⧉</kbd> + <kbd>R5</kbd> | Copy: the selected text, or else Claude's last reply |
 | <kbd>L1</kbd> / <kbd>R1</kbd> | Previous / next session (tab). Close one with × on the tab, <kbd>X</kbd> on Home, or ⧉ + <kbd>B</kbd> |
 | <kbd>L3</kbd> / <kbd>R3</kbd> | Tab (autocomplete) / jump to latest output |
 | <kbd>☰</kbd> | Home: open sessions, recent conversations, projects |
@@ -136,7 +139,7 @@ More in [docs/architecture.md](docs/architecture.md).
 
 ## Settings
 
-`~/.config/deckhand/config.json` is created on first launch (Home → **Settings file**). Restart Deckhand after editing.
+`~/.config/deckhand/config.json` is created on first launch (Home → ⚙ settings → **settings file**). Restart Deckhand after editing.
 
 <details>
 <summary><b>All settings</b></summary>

@@ -331,8 +331,10 @@ function createSession({ cwd, cols, rows, kind, resume, web }) {
   // web: a Claude Code on the web session (its claude.ai/code link or id), opened here with --cloud.
   if (web && kind !== 'shell' && !resume) {
     const ref = String(web).trim();
-    if (!/^(https:\/\/claude\.ai\/code\/[\w./?=&%-]+|[\w-]{8,100})$/.test(ref)) return { error: 'web', message: 'That isn’t a claude.ai/code session link' };
-    resolved.argv = [...resolved.argv, '--cloud', ref];
+    // "pick": Claude Code's own list of cloud sessions, including ones shared from other devices.
+    if (ref === 'pick') resolved.argv = [...resolved.argv, '--teleport'];
+    else if (!/^(https:\/\/claude\.ai\/code\/[\w./?=&%-]+|[\w-]{8,100})$/.test(ref)) return { error: 'web', message: 'That isn’t a claude.ai/code session link' };
+    else resolved.argv = [...resolved.argv, '--cloud', ref];
   }
   const dir = expand(cwd || '~');
   const id = nextId++;
@@ -386,10 +388,50 @@ ipcMain.handle('config:get', () => ({ ...config, configPath: configPath(), claud
 ipcMain.handle('projects:list', () => listProjects());
 ipcMain.handle('claude:check', () => !!resolveClaude());
 ipcMain.handle('session:activity', (_e, id) => activity(sessions.get(id)?.transcript));
+// Claude's last reply in a session, as plain text, for copying.
+ipcMain.handle('session:last-reply', (_e, id) => {
+  const file = sessions.get(id)?.transcript;
+  if (!file || !file.endsWith('.jsonl') || !path.resolve(file).includes(`${path.sep}.claude${path.sep}projects${path.sep}`)) return '';
+  try {
+    const size = fs.statSync(file).size, len = Math.min(size, 2 * 1024 * 1024);
+    const fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(len);
+    fs.readSync(fd, buf, 0, len, size - len);
+    fs.closeSync(fd);
+    const lines = buf.toString('utf8').split('\n');
+    // The texts after the last prompt you sent: Claude's whole answer, not only its last sentence.
+    const parts = [];
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (!lines[i].includes('"type":"')) continue;
+      let e;
+      try { e = JSON.parse(lines[i]); } catch { continue; }
+      if (e.isSidechain) continue;
+      const c = e.message?.content;
+      if (e.type === 'user' && (typeof c === 'string' || (Array.isArray(c) && c.some((x) => x.type === 'text')))) { if (parts.length) break; continue; }
+      if (e.type === 'assistant' && Array.isArray(c)) {
+        const t = c.filter((x) => x.type === 'text').map((x) => x.text).join('\n').trim();
+        if (t) parts.unshift(t);
+      }
+    }
+    return parts.join('\n\n');
+  } catch { return ''; }
+});
 ipcMain.handle('github:status', (_e, cwd, branch) => github.status(expand(cwd), branch));
 ipcMain.handle('clipboard:read', () => clipboard.readText() || clipboard.readText('selection'));
 ipcMain.on('clipboard:write', (_e, text) => { clipboard.writeText(String(text)); });
 ipcMain.on('app:open-url', (_e, url) => openUrl(url));
+// Deletes a saved conversation: its transcript (and the folder Claude Code keeps beside it) go to
+// the system trash, so it can be got back. Only files inside a .claude/projects folder.
+ipcMain.handle('threads:delete', async (_e, id, file) => {
+  const f = path.resolve(String(file || ''));
+  if (!/^[\w-]{8,100}$/.test(String(id)) || path.basename(f) !== `${id}.jsonl` || !f.includes(`${path.sep}.claude${path.sep}projects${path.sep}`)) return { error: 'Not a Claude Code conversation' };
+  try {
+    await shell.trashItem(f);
+    const side = f.replace(/\.jsonl$/, '');
+    if (fs.existsSync(side)) await shell.trashItem(side).catch(() => {});
+    return { ok: true };
+  } catch (err) { return { error: err.message }; }
+});
 ipcMain.handle('threads:list', () => { try { return threads.list(config.recentConversations || 12); } catch { return []; } });
 ipcMain.handle('session:create', (_e, opts) => createSession(opts || {}));
 ipcMain.handle('projects:create', (_e, spoken) => createProject(spoken));

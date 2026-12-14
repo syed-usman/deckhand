@@ -478,6 +478,22 @@ function requestClose(s) {
   toast(`Press again to close ${s.name}${s.status === 'working' ? ' · Claude is still working' : ''}`);
 }
 
+// Deleting a saved conversation asks once: a second press within 3 s sends it to the trash.
+async function requestDelete(t) {
+  const now = Date.now();
+  if (!(S.deleteArm?.id === t.id && now - S.deleteArm.t < 3000)) {
+    S.deleteArm = { id: t.id, t: now };
+    toast(`Press ⧉ + B again to delete “${t.title || 'this conversation'}” · it goes to the trash`);
+    return;
+  }
+  S.deleteArm = null;
+  const r = await deck.deleteThread?.(t.id, t.file);
+  if (!r?.ok) { toast(`Could not delete it: ${r?.error || 'not supported here'}`, true); return; }
+  sfx('back');
+  toast(`Deleted “${t.title || 'conversation'}” · it’s in the trash`);
+  await renderHome(true);
+}
+
 // Restart and reopen: asks once more if Claude is busy in a tab, since that work is interrupted.
 async function restartApp() {
   if (!deck.restart) { location.reload(); return; }
@@ -626,7 +642,9 @@ function renderHud() {
       const it = homeItems()[S.focus];
       left = `${S.sessions.length} open · ${threads.length} recent`;
       hints = it?.kind === 'thread'
-        ? [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', 'continue', 'A'), hint('R2', 'continue and say…', 'R2'), hint('X', 'new here', 'X'), hint('Y', 'changes', 'Y'), S.sessions.length ? hint('B', 'back', 'B') : '']
+        ? [hint('DPAD', 'move'), hint('A', 'continue', 'A'), hint('R2', 'continue and say…', 'R2'), hint('X', 'new here', 'X'), hint('Y', 'changes', 'Y'), hint(['SELECT', 'B'], 'delete'), S.sessions.length ? hint('B', 'back', 'B') : '']
+        : S.homeView ? [hint('DPAD', 'move'), hint('A', it?.kind === 'theme' ? 'next theme' : it?.kind === 'textsize' ? 'bigger' : it?.kind === 'back' ? 'back' : 'open', 'A'), it?.kind === 'theme' || it?.kind === 'textsize' ? hint('X', it.kind === 'theme' ? 'previous' : 'smaller', 'X') : '', hint('B', 'back', 'B')]
+        : it?.kind === 'web' ? [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', 'pick a session', 'A'), hint('R5', 'paste a link', 'R5'), S.sessions.length ? hint('B', 'back', 'B') : '']
         : [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', it?.kind === 'project' ? 'new conversation' : it?.kind === 'theme' ? 'next theme' : it?.kind === 'textsize' ? 'bigger' : it?.kind === 'restart' ? 'restart' : 'open', 'A'), it?.kind === 'theme' || it?.kind === 'textsize' ? hint('X', it.kind === 'theme' ? 'previous' : 'smaller', 'X') : '', it?.cwd ? hint('Y', 'changes', 'Y') : '', it?.kind === 'session' ? hint('X', 'close', 'X') : it?.cwd ? hint('X', 'shell here', 'X') : '', hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : ''];
       break;
     }
@@ -752,6 +770,7 @@ function closeOverlay(toSession = false) {
   if (!S.overlay) return;
   const from = S.overlay;
   $(from).hidden = true;
+  if (from === 'home') S.homeView = ''; // Home opens on its main list next time
   S.overlay = null;
   if (toSession) S.stack = [];
   const back = S.stack.pop();
@@ -765,7 +784,7 @@ function closeOverlay(toSession = false) {
 // ------------------------------------------------------------------ home
 let projects = [];
 let threads = [];
-const SECTION = { session: 'Open now', thread: 'Recent conversations', web: 'Recent conversations', project: 'Projects', new: 'Start', install: 'Start', shell: 'Start', tutorial: 'More', config: 'More', fullscreen: 'More', restart: 'More', quit: 'More' };
+const SECTION = { session: 'Open now', thread: 'Recent conversations', web: 'Recent conversations', project: 'Projects', new: 'Start', install: 'Start', shell: 'Start', tutorial: 'More', config: 'More', fullscreen: 'More', restart: 'More', quit: 'More', settings: 'More' };
 const base = (p) => String(p || '').split('/').filter(Boolean).pop() || p;
 
 // Continues a saved conversation, or switches to it if it is already open.
@@ -776,12 +795,33 @@ async function continueThread(t, prompt) {
   await openSession({ cwd: t.cwd, thread: t, prompt });
 }
 
+// Settings live one level down, so Home stays about sessions and projects.
+function settingsItems() {
+  return [
+    { kind: 'back', name: '‹ back' },
+    { kind: 'theme', name: '◐ theme', end: S.theme, about: 'Zed’s built-in themes. <b>A</b> or <b>→</b>: next theme · <b>X</b> or <b>←</b>: previous. It changes as you press, and Deckhand remembers it.' },
+    { kind: 'textsize', name: 'Aa text size', end: `${Math.round(S.zoom * 100)}%`, about: 'Size of everything: Home, the tour, cards and the terminal. <b>A</b> or <b>→</b>: bigger · <b>X</b> or <b>←</b>: smaller. It changes as you press. In a session, hold <b>⧉</b> and press up or down to change only the terminal text.' },
+    { kind: 'usage', name: '▥ side panel', end: S.usagePanel ? 'on' : 'off', about: 'A panel beside the terminal: what Claude is doing and its to-do list, other tabs waiting for you, what is left of the context and your plan limits, git with CI and pull request badges, and the battery and clock. <b>A</b>: turn on or off.' },
+    { kind: 'fullscreen', name: '⛶ toggle fullscreen' },
+    { kind: 'tutorial', name: '? controls tour', about: 'The two-minute tour of every control.' },
+    { kind: 'config', name: '⚙ settings file', about: `Opens ${esc(config.configPath || 'config.json')} in your text editor. Restart Deckhand after editing.` },
+    { kind: 'restart', name: '⟳ restart', end: S.updateReady ? 'update ready' : '', about: `Quits and starts Deckhand again, then reopens your tabs: each Claude conversation continues where it was, shells reopen in their folder. Use it after installing an update${S.updateReady ? ' (a new version is installed and waiting)' : ''}. <b>A</b>: restart.` },
+  ];
+}
+function openSettings(on) {
+  if (on) { S.homePrevFocus = S.focus; S.homeView = 'settings'; S.focus = 1; }
+  else { S.homeView = ''; S.focus = S.homePrevFocus ?? 0; }
+  sfx(on ? 'open' : 'back');
+  renderHome(false);
+}
+
 function homeItems() {
+  if (S.homeView === 'settings') return settingsItems();
   const live = new Set(S.sessions.map((s) => s.cwd));
   const liveThreads = new Set(S.sessions.map((s) => s.threadId).filter(Boolean));
   const items = S.sessions.map((s, i) => ({ kind: 'session', i, name: s.name, cwd: s.cwd, status: s.status, session: s }));
   for (const t of threads) if (!liveThreads.has(t.id)) items.push({ kind: 'thread', name: t.title, cwd: t.cwdExists ? t.cwd : '', thread: t, mtime: t.mtime });
-  items.push({ kind: 'web', name: '↗ Claude Code on the web…', about: 'A session that runs on claude.ai/code (Claude Code on the web, also started from the Claude app on your phone or computer). Copy its link there, then press <b>A</b> here and <b>R5</b> to paste it: Deckhand opens it so you can follow and talk to it from the Deck. Ordinary claude.ai chats aren’t Claude Code sessions, so they can’t be opened here.' });
+  items.push({ kind: 'web', name: '☁ from another device', about: 'Continue a Claude Code session from your phone, laptop or claude.ai/code. <b>A</b> shows Claude Code’s own list of your cloud sessions, including ones other computers share with Remote Control (<code>claude --remote-control</code>); pick one with the D-pad and <b>A</b>. Got a link instead? <b>R5</b> pastes it. Claude may first ask whether to trust your home folder: that’s Claude Code’s own question.' });
   // Projects: git repositories in the project folders, plus folders recent conversations ran in.
   const seen = new Set(live);
   const folders = [...projects.map((p) => ({ name: p.name, path: p.path, git: p.git, mtime: p.mtime }))];
@@ -792,13 +832,7 @@ function homeItems() {
     { kind: 'new', name: '+ new project', end: `say its name ${glyph('R2')}`, about: 'Hold R2 and say a name, like “space game”. Deckhand creates the folder in your projects folder and starts Claude Code in it.' },
     ...(config.claudeFound ? [] : [{ kind: 'install', name: '⤓ install Claude Code', about: 'Opens a shell with Claude Code’s official installer typed in (<code>curl -fsSL https://claude.ai/install.sh | bash</code>). Press <b>A</b> there to run it. When it finishes, type <code>claude</code> and press <b>A</b> to sign in; Deckhand picks it up by itself.' }]),
     { kind: 'shell', name: '› shell', about: 'A plain shell in your home folder: install or sign in to Claude Code, use git, anything else.' },
-    { kind: 'theme', name: '◐ theme', end: S.theme, about: 'Zed’s built-in themes. <b>A</b> or <b>→</b>: next theme · <b>X</b> or <b>←</b>: previous. It changes as you press, and Deckhand remembers it.' },
-    { kind: 'textsize', name: 'Aa text size', end: `${Math.round(S.zoom * 100)}%`, about: 'Size of everything: Home, the tour, cards and the terminal. <b>A</b> or <b>→</b>: bigger · <b>X</b> or <b>←</b>: smaller. It changes as you press. In a session, hold <b>⧉</b> and press up or down to change only the terminal text.' },
-    { kind: 'usage', name: '▥ side panel', end: S.usagePanel ? 'on' : 'off', about: 'A panel beside the terminal: what Claude is doing and its to-do list, other tabs waiting for you, what is left of the context and your plan limits, git with CI and pull request badges, and the battery and clock. <b>A</b>: turn on or off.' },
-    { kind: 'tutorial', name: '? controls tour', about: 'The two-minute tour of every control.' },
-    { kind: 'config', name: '⚙ settings file', about: `Opens ${esc(config.configPath || 'config.json')} in your text editor. Restart Deckhand after editing.` },
-    { kind: 'fullscreen', name: '⛶ toggle fullscreen' },
-    { kind: 'restart', name: '⟳ restart', end: S.updateReady ? 'update ready' : '', about: `Quits and starts Deckhand again, then reopens your tabs: each Claude conversation continues where it was, shells reopen in their folder. Use it after installing an update${S.updateReady ? ' (a new version is installed and waiting)' : ''}. <b>A</b>: restart.` },
+    { kind: 'settings', name: '⚙ settings', end: S.updateReady ? 'update ready' : '', about: 'Theme, text size, the side panel, fullscreen, the controls tour, the settings file and restart.' },
     { kind: 'quit', name: '⏻ quit' },
   );
   return items;
@@ -817,7 +851,7 @@ async function renderHome(refresh = true) {
   let html = '', section = '';
   const head = (t) => { if (t !== section) { section = t; html += `<div class="sect">${t}</div>`; } };
   items.forEach((it, i) => {
-    head(SECTION[it.kind] || 'More');
+    head(S.homeView ? 'Settings' : SECTION[it.kind] || 'More');
     if (it.kind === 'thread') {
       const t = it.thread;
       html += `<div class="row two ${i === S.focus ? 'focus' : ''}" data-i="${i}"><span class="tico">❯</span><span class="name">${esc(it.name)}<small>${esc(base(t.cwd))}${t.branch ? ` · ⎇ ${esc(t.branch)}` : ''}</small></span><span class="end">${ago(t.mtime)}</span></div>`;
@@ -910,7 +944,7 @@ function setupNote() {
 
 // L1 / R1 on Home: to the first row of the previous / next section.
 function jumpSection(dir) {
-  const sect = homeItems().map((it) => SECTION[it.kind] || 'More');
+  const sect = homeItems().map((it) => (S.homeView ? 'Settings' : SECTION[it.kind] || 'More'));
   const starts = sect.map((s, i) => (i === 0 || s !== sect[i - 1] ? i : -1)).filter((i) => i >= 0);
   const cur = starts.filter((i) => i <= S.focus).pop() ?? 0;
   const k = starts.indexOf(cur);
@@ -953,7 +987,9 @@ async function activateHome(alt = false) {
   if (it.kind === 'textsize') { stepZoom(alt ? -1 : 1); renderHome(false); return; }
   if (it.kind === 'shell') { closeOverlay(true); await openSession({ cwd: '~', kind: 'shell' }); return; }
   if (it.kind === 'install') { closeOverlay(true); if (await openSession({ cwd: '~', kind: 'shell', prompt: 'curl -fsSL https://claude.ai/install.sh | bash', typeOnly: true })) toast('Press A to run Claude Code’s installer'); return; }
-  if (it.kind === 'web') { openWebLink(); return; }
+  if (it.kind === 'web') { closeOverlay(true); await openSession({ cwd: '~', web: 'pick' }); return; }
+  if (it.kind === 'settings') { openSettings(true); return; }
+  if (it.kind === 'back') { openSettings(false); return; }
   if (it.kind === 'config') { deck.openConfig(); toast('Opened the settings file. Restart Deckhand after editing.'); return; }
   if (it.kind === 'fullscreen') { deck.toggleFullscreen(); return; }
   if (it.kind === 'restart') { restartApp(); return; }
@@ -1280,7 +1316,7 @@ const CALLOUTS = [
 ];
 const GRIPS = [
   ['L1 · R1', 'switch session'], ['L2', 'hold: prompt ring'], ['R2', 'hold to talk'], ['L4', 'stop Claude (esc)'],
-  ['L5', 'changes (git diff)'], ['R4', 'hold to talk'], ['R5', 'paste'], ['⧉ + ↑↓', 'text size'], ['⧉ + B', 'close tab'],
+  ['L5', 'changes (git diff)'], ['R4', 'hold to talk'], ['R5', 'paste'], ['⧉ + R5', 'copy'], ['⧉ + ↑↓', 'text size'], ['⧉ + B', 'close tab'],
   ['⧉ + RP click', 'mouse mode'],
 ];
 function renderHelp() {
@@ -1485,12 +1521,28 @@ async function pasteClipboard() {
   toast(`Pasted ${text.length > 40 ? `${text.trim().slice(0, 37)}…` : text.trim()} · A to send`);
 }
 
+// Copy (⧉ + R5): what is selected in the terminal, otherwise Claude's last reply.
+async function copyText() {
+  const s = active();
+  if (!s) { toast('Open a session first', true); return; }
+  let text = s.term.getSelection();
+  let what = 'the selection';
+  if (!text && s.kind === 'claude') { text = (await deck.lastReply?.(s.id).catch(() => '')) || ''; what = 'Claude’s last reply'; }
+  if (!text.trim()) {
+    toast(s.kind === 'claude' ? 'Nothing to copy yet: Claude hasn’t replied. To pick text, ⧉ + right trackpad click and drag.' : 'Select text first: ⧉ + right trackpad click, then drag', true);
+    return;
+  }
+  deck.writeClipboard(text);
+  sfx('select');
+  toast(`Copied ${what} (${text.length > 999 ? `${Math.round(text.length / 1000)}k` : text.length} characters) · R5 pastes it`);
+}
+
 // ------------------------------------------------------------------ input routing
 const TALK = new Set(['R2', 'R4']);
 
 function terminalDown(b) {
   const s = active();
-  if (b === 'R5') { pasteClipboard(); return; }
+  if (b === 'R5') { if (pad.isHeld('SELECT')) { S.selectCombo = true; copyText(); } else pasteClipboard(); return; }
   if (b === 'START') { openOverlay('home'); sfx('open'); return; }
   if (b === 'L2') { openRing('l2'); return; }
   if (TALK.has(b)) { startTalk(b); return; }
@@ -1530,6 +1582,9 @@ function overlayDown(b) {
       const it = homeItems()[S.focus];
       if (it?.kind === 'theme' && ['A', 'X', 'LEFT', 'RIGHT'].includes(b)) { cycleTheme(b === 'A' || b === 'RIGHT' ? 1 : -1); renderHome(false); }
       else if (it?.kind === 'textsize' && ['A', 'X', 'LEFT', 'RIGHT'].includes(b)) { stepZoom(b === 'A' || b === 'RIGHT' ? 1 : -1); renderHome(false); }
+      else if (b === 'B' && pad.isHeld('SELECT') && it?.kind === 'thread') { S.selectCombo = true; requestDelete(it.thread); }
+      else if (b === 'B' && S.homeView) openSettings(false);
+      else if (b === 'R5' && it?.kind === 'web') openWebLink();
       else if (b === 'A') activateHome();
       else if (b === 'X' && it?.kind === 'session') requestClose(it.session);
       else if (b === 'X' && it?.cwd) activateHome(true);
