@@ -1,6 +1,55 @@
-// Zed's built-in themes (zed-industries/zed assets/themes, Apache-2.0), mapped to Deckhand's colours.
+// Deckhand's own theme (Claude's terracotta on warm dark), then Zed's built-in themes (zed-industries/zed assets/themes, Apache-2.0), mapped to Deckhand's colours.
 // Generated; ui keys are CSS variables, term is the xterm.js theme.
 export const THEMES = [
+ {
+  "name": "Deckhand",
+  "light": false,
+  "ui": {
+   "chrome": "#30302e",
+   "surface": "#2a2a28",
+   "editor": "#232321",
+   "term": "#1f1e1d",
+   "border": "#42413d",
+   "border-2": "#34332f",
+   "focus": "#a8573d",
+   "hover": "#34332f",
+   "selected": "#403f3a",
+   "sel": "#d977573d",
+   "text": "#ece8df",
+   "muted": "#b5b1a6",
+   "faint": "#8d897f",
+   "line-no": "#55534c",
+   "accent": "#d97757",
+   "green": "#9fbf7a",
+   "yellow": "#e3bd73",
+   "red": "#e07a6f",
+   "magenta": "#c58fc4",
+   "cyan": "#6fb7b0"
+  },
+  "term": {
+   "background": "#1f1e1d",
+   "foreground": "#e6e1d6",
+   "cursor": "#d97757",
+   "cursorAccent": "#1f1e1d",
+   "selectionBackground": "#d977573d",
+   "black": "#1f1e1d",
+   "brightBlack": "#6b6860",
+   "red": "#e07a6f",
+   "brightRed": "#f0958b",
+   "green": "#9fbf7a",
+   "brightGreen": "#b4d48e",
+   "yellow": "#e3bd73",
+   "brightYellow": "#f3d08a",
+   "blue": "#7aa7d6",
+   "brightBlue": "#97bde6",
+   "magenta": "#c58fc4",
+   "brightMagenta": "#d6a6d5",
+   "cyan": "#6fb7b0",
+   "brightCyan": "#8acdc6",
+   "white": "#d8d3c8",
+   "brightWhite": "#f8f5ee"
+  }
+ },
  {
   "name": "One Dark",
   "light": false,

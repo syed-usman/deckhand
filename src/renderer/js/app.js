@@ -26,7 +26,7 @@ const S = {
   mouse: false,          // mouse mode (⧉ + right trackpad click)
   mouseAt: 0,
   fontSize: +(localStorage.getItem('deckhand.fontSize') || 0) || config.fontSize || 15,
-  theme: localStorage.getItem('deckhand.theme') || config.theme || 'One Dark',
+  theme: localStorage.getItem('deckhand.theme') || config.theme || 'Deckhand',
   zoom: +(localStorage.getItem('deckhand.zoom') || 0) || 1,
   usagePanel: (localStorage.getItem('deckhand.usagePanel') ?? String(config.usagePanel !== false)) === 'true',
   limits: null, // rate_limits from the newest status update: they're per account, not per session

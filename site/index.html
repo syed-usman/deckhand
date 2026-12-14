@@ -17,8 +17,8 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #23272e; --bg2: #282c33; --panel: #2f343e; --line: #464b57; --text: #dce0e5; --muted: #a9afbc;
-      --blue: #74ade8; --green: #a1c181; --yellow: #dec184; --red: #d07277; --purple: #b477cf;
+      --bg: #1f1e1d; --bg2: #262624; --panel: #30302e; --line: #42413d; --text: #ece8df; --muted: #b5b1a6;
+      --blue: #d97757; --green: #a1c181; --yellow: #dec184; --red: #d07277; --purple: #b477cf;
       --mono: 'IBM Plex Mono', ui-monospace, monospace;
     }
     * { box-sizing: border-box; }
@@ -33,7 +33,7 @@
     kbd { display: inline-block; min-width: 1.7em; text-align: center; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--line); border-bottom-width: 2px; background: var(--panel); font-size: .82em; color: var(--text); }
     .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
 
-    nav { position: sticky; top: 0; z-index: 10; background: #23272ee6; backdrop-filter: blur(10px); border-bottom: 1px solid #ffffff10; }
+    nav { position: sticky; top: 0; z-index: 10; background: #1f1e1de6; backdrop-filter: blur(10px); border-bottom: 1px solid #ffffff10; }
     nav .wrap { display: flex; align-items: center; gap: 26px; height: 60px; }
     nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); margin-right: auto; font-size: 18px; }
     nav .brand img { width: 30px; height: 30px; }
@@ -41,15 +41,15 @@
     nav a.link:hover { color: var(--text); text-decoration: none; }
     .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 8px; font-weight: 600; font-size: 15px; color: var(--text); border: 1px solid var(--line); background: var(--panel); }
     .btn:hover { text-decoration: none; border-color: var(--blue); }
-    .btn.primary { background: var(--blue); border-color: var(--blue); color: #1b1f24; }
-    .btn.primary:hover { background: #8dbdf0; }
+    .btn.primary { background: var(--blue); border-color: var(--blue); color: #191817; }
+    .btn.primary:hover { background: #e48a6c; }
     .btn svg { width: 18px; height: 18px; fill: currentColor; }
 
     .hero { padding: 40px 0 24px; }
     .hero img { width: 100%; display: block; border-radius: 16px; }
     .hero .cta { display: flex; gap: 12px; flex-wrap: wrap; margin: 28px 0 0; justify-content: center; }
 
-    .install { max-width: 860px; margin: 36px auto 0; background: #1b1f24; border: 1px solid var(--line); border-radius: 12px; display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
+    .install { max-width: 860px; margin: 36px auto 0; background: #191817; border: 1px solid var(--line); border-radius: 12px; display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
     .install code { flex: 1; font-size: 14.5px; color: var(--green); overflow-x: auto; white-space: nowrap; }
     .install code::before { content: "$ "; color: var(--muted); }
     .install button { font: 500 13px var(--mono); padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
@@ -81,7 +81,7 @@
     ol.steps { padding-left: 22px; color: var(--muted); }
     ol.steps li { margin-bottom: 12px; }
     ol.steps b { color: var(--text); }
-    .flow { font: 14px/2 var(--mono); background: #1b1f24; border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; color: var(--muted); overflow-x: auto; white-space: pre; }
+    .flow { font: 14px/2 var(--mono); background: #191817; border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; color: var(--muted); overflow-x: auto; white-space: pre; }
     .flow .b { color: var(--blue); } .flow .g { color: var(--green); } .flow .y { color: var(--yellow); }
 
     .author { display: flex; gap: 22px; align-items: center; background: var(--bg2); border: 1px solid #ffffff12; border-radius: 16px; padding: 26px; }

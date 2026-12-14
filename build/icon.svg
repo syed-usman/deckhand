@@ -1,7 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Deckhand: a terminal prompt on Zed One Dark, with a D-pad as the cursor block -->
-  <rect x="16" y="16" width="480" height="480" rx="108" fill="#282c33"/>
-  <rect x="17.5" y="17.5" width="477" height="477" rx="106.5" fill="none" stroke="#464b57" stroke-width="3"/>
-  <path d="M120 170 L222 256 L120 342" fill="none" stroke="#74ade8" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M318 232 h28 v-28 a10 10 0 0 1 10 -10 h28 a10 10 0 0 1 10 10 v28 h28 a10 10 0 0 1 10 10 v28 a10 10 0 0 1 -10 10 h-28 v28 a10 10 0 0 1 -10 10 h-28 a10 10 0 0 1 -10 -10 v-28 h-28 a10 10 0 0 1 -10 -10 v-28 a10 10 0 0 1 10 -10 z" fill="#dce0e5" transform="translate(-14 30)"/>
+  <!-- Deckhand: a handheld (a nod to the Steam Deck) with a terminal prompt on its screen, in Claude's
+       terracotta and cream. Original artwork: neither Valve's nor Anthropic's logo. -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="#d97757"/>
+  <g transform="translate(256 256) scale(0.92) translate(-256 -256)">
+  <!-- the handheld: wide body with rounded grips -->
+  <path d="M96 170 h320 a70 70 0 0 1 70 70 v30 a70 70 0 0 1 -70 70 h-320 a70 70 0 0 1 -70 -70 v-30 a70 70 0 0 1 70 -70 z" fill="#f5f0e6"/>
+  <!-- screen -->
+  <rect x="146" y="188" width="220" height="134" rx="14" fill="#1f1e1d"/>
+  <!-- prompt and cursor -->
+  <path d="M178 228 L214 255 L178 282" fill="none" stroke="#d97757" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="232" y="270" width="52" height="14" rx="5" fill="#f5f0e6"/>
+  <!-- left stick and D-pad, right stick and buttons -->
+  <circle cx="92" cy="222" r="17" fill="#1f1e1d"/>
+  <path d="M84 268 h16 v12 h12 v16 h-12 v12 h-16 v-12 h-12 v-16 h12 z" fill="#1f1e1d"/>
+  <circle cx="420" cy="222" r="17" fill="#1f1e1d"/>
+  <circle cx="420" cy="276" r="7" fill="#d97757"/>
+  <circle cx="404" cy="292" r="7" fill="#1f1e1d"/>
+  <circle cx="436" cy="292" r="7" fill="#1f1e1d"/>
+  <circle cx="420" cy="308" r="7" fill="#1f1e1d"/>
+  </g>
 </svg>

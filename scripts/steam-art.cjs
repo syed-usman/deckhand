@@ -15,14 +15,14 @@ const CSS = `
 @font-face { font-family: Plex; src: url(${font('@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2')}); font-weight: 400; }
 @font-face { font-family: Plex; src: url(${font('@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2')}); font-weight: 600; }
 * { box-sizing: border-box; } html, body { margin: 0; }
-body { width: var(--w); height: var(--h); overflow: hidden; background: #282c33; color: #dce0e5; font-family: Lilex, monospace; position: relative; }
+body { width: var(--w); height: var(--h); overflow: hidden; background: #1f1e1d; color: #f5f0e6; font-family: Lilex, monospace; position: relative; }
 .grid { position: absolute; inset: 0; background-image: linear-gradient(#ffffff06 1px, transparent 1px), linear-gradient(90deg, #ffffff06 1px, transparent 1px); background-size: 32px 32px; }
-.glow { position: absolute; border-radius: 50%; filter: blur(80px); background: #74ade82e; }
-.term { position: absolute; font-size: 22px; line-height: 1.7; color: #7d8799; white-space: pre; }
-.term b { color: #74ade8; font-weight: 600; } .term g { color: #a1c181; } .term y { color: #dec184; } .term w { color: #a9afbc; }
-.word { font-weight: 700; letter-spacing: -0.02em; color: #dce0e5; }
-.word span { color: #74ade8; }
-.tag { font-family: Plex, sans-serif; color: #a9afbc; }
+.glow { position: absolute; border-radius: 50%; filter: blur(80px); background: #d977572e; }
+.term { position: absolute; font-size: 22px; line-height: 1.7; color: #8d897f; white-space: pre; }
+.term b { color: #d97757; font-weight: 600; } .term g { color: #a1c181; } .term y { color: #dec184; } .term w { color: #b5b1a6; }
+.word { font-weight: 700; letter-spacing: -0.02em; color: #f5f0e6; }
+.word span { color: #d97757; }
+.tag { font-family: Plex, sans-serif; color: #b5b1a6; }
 .icon svg { width: 100%; height: 100%; display: block; }
 `;
 const LINES = `<b>❯</b> <w>make the boss slower and add a health bar</w>
@@ -55,7 +55,7 @@ app.whenReady().then(async () => {
   fs.mkdirSync(OUT, { recursive: true });
   for (const [name, [w, h, body]] of Object.entries(PAGES)) {
     const transparent = name === 'logo' || name === 'icon';
-    const win = new BrowserWindow({ width: w, height: h, show: false, useContentSize: true, transparent, frame: false, backgroundColor: transparent ? '#00000000' : '#282c33', webPreferences: { offscreen: true } });
+    const win = new BrowserWindow({ width: w, height: h, show: false, useContentSize: true, transparent, frame: false, backgroundColor: transparent ? '#00000000' : '#1f1e1d', webPreferences: { offscreen: true } });
     const html = `<!doctype html><style>${CSS} body{--w:${w}px;--h:${h}px}${transparent ? 'body{background:transparent}' : ''}</style><body>${body}</body>`;
     const file = path.join(OUT, `.render-${name}.html`);
     fs.writeFileSync(file, html);

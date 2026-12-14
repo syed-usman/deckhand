@@ -10,6 +10,9 @@ const OUT = path.join(__dirname, '..', 'docs', 'screenshots');
 const SHOTS = { home: 1800, permission: 5000, ring: 1800, voice: 1800, changes: 1800, controls: 1800, tutorial: 1800 };
 const STATE = { permission: 'ask', controls: 'help', tutorial: 'tour' };
 
+// A fresh profile each run, so the shots show the defaults (theme, size), not saved choices.
+app.setPath('userData', fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'deckhand-shots-')));
+
 app.whenReady().then(async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const win = new BrowserWindow({ width: 1280, height: 800, useContentSize: true, show: false });
