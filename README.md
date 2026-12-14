@@ -1,49 +1,87 @@
-<p align="center"><img src="build/icon.png" width="112" alt="" /></p>
+<p align="center"><img src="docs/art/banner.png" alt="Deckhand: code with Claude on a Steam Deck. No keyboard." /></p>
 
-<h1 align="center">Deckhand</h1>
+<p align="center">
+  <a href="https://github.com/syed-usman/deckhand/releases/latest"><img src="https://img.shields.io/github/v/release/syed-usman/deckhand?style=flat-square&color=74ade8&label=release" alt="Latest release" /></a>
+  <a href="https://github.com/syed-usman/deckhand/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/syed-usman/deckhand/release.yml?branch=main&style=flat-square&label=build" alt="Build status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/syed-usman/deckhand?style=flat-square&color=a1c181" alt="MIT license" /></a>
+  <img src="https://img.shields.io/badge/Steam%20Deck-SteamOS%203-1a9fff?style=flat-square&logo=steamdeck&logoColor=white" alt="Steam Deck, SteamOS 3" />
+  <a href="https://buymeacoffee.com/syedusman"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black" alt="Buy me a coffee" /></a>
+</p>
 
-<p align="center"><b>Code with Claude on a Steam Deck. No keyboard.</b><br/>
-Hold a trigger and say what you want. <a href="https://code.claude.com/docs">Claude Code</a> does it; you approve with <kbd>A</kbd>.<br/>
-For anyone who owns a Deck and uses Claude Code.</p>
+<p align="center">
+  <b>Hold a trigger and say what you want.</b> <a href="https://code.claude.com/docs">Claude Code</a> does it; you approve with <kbd>A</kbd>.<br/>
+  A controller- and voice-first home for Claude Code on the Steam Deck, in Desktop Mode or Game Mode.
+</p>
+
+<p align="center">
+  <a href="#install"><b>Install</b></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#controls">Controls</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="#author">Author</a>
+</p>
 
 <!-- Demo GIF goes here (10–15 s: talk to the Deck, watch the code change). -->
-<p align="center"><img src="docs/screenshots/permission.png" width="820" alt="Deckhand showing Claude asking to edit a file as a choice card: A yes, Y always, B no" /></p>
-
-<p align="center"><a href="#install-on-a-steam-deck"><b>Install</b></a> · <a href="#controls">Controls</a> · <a href="#roadmap">Roadmap</a> · <a href="#how-this-was-built">How this was built</a></p>
-
-> **Unofficial.** Deckhand is a community project. It is not made, endorsed or supported by Anthropic or Valve. “Claude” and “Claude Code” are trademarks of Anthropic; “Steam Deck” is a trademark of Valve.
 
 ## Why
 
-The Deck's on-screen keyboard is no way to pair-program. Deckhand puts every Claude Code interaction on the controls you already have: push-to-talk for prompts, a prompt ring under your right thumb for the things you say all the time, face buttons for approvals, circular scrolling on the left trackpad, and the back grips for stop and review.
+A Steam Deck is a capable Linux PC you can hold, but its on-screen keyboard is no way to pair-program. Deckhand puts every Claude Code interaction on the controls the Deck already has: push-to-talk for prompts, a ring of prompts under your right thumb, face buttons for approvals, circular scrolling on the left trackpad and the back grips for stop and review. Underneath runs the real `claude` CLI, unmodified.
+
+<table>
+<tr>
+<td width="33%" valign="top"><h3>🎙️ Talk</h3>Hold <kbd>R2</kbd>, speak, release. Whisper transcribes <b>on the Deck itself</b>; your voice never leaves the device.</td>
+<td width="33%" valign="top"><h3>✅ Approve</h3>Claude's permission prompts become a choice card: <kbd>A</kbd> yes, <kbd>Y</kbd> always, <kbd>B</kbd> no. The controller rumbles when Claude needs you.</td>
+<td width="33%" valign="top"><h3>👀 Keep track</h3>A side panel shows Claude's plan, what's left of your limits, and git with CI and pull request badges.</td>
+</tr>
+</table>
 
 ## Features
 
-- **Real Claude Code underneath.** Deckhand runs the `claude` CLI you already use, in a real terminal (xterm.js, GPU-rendered). Every command, setting, plugin, MCP server and model works as it does on a desktop.
-- **Looks like a code editor, not a game.** Zed's One Dark colours and fonts (Lilex, IBM Plex Sans), a status bar of button hints, and the terminal front and centre.
-- **Push-to-talk prompts.** Hold <kbd>R2</kbd> or the <kbd>R4</kbd> back grip, speak, release. Speech is transcribed by Whisper **on the Deck itself**: audio never leaves the device.
-- **Trackpads that do something.** Trace circles on the left pad to scroll (clockwise down, faster circles further). Rest your thumb on the right pad and a ring of eight prompts appears; slide and click to send.
-- **Permission prompts as choice cards.** When Claude asks to edit or run something, its own options appear as a card: <kbd>A</kbd> yes, <kbd>Y</kbd> always, <kbd>B</kbd> no, or hold <kbd>R2</kbd> to say what to do instead. The controller rumbles, even for a background session.
-- **Review changes with the controller.** <kbd>L5</kbd> opens every uncommitted file as a diff; the trackpad scrolls, <kbd>L1</kbd>/<kbd>R1</kbd> switch files, hold <kbd>R2</kbd> to ask Claude about the file you're looking at.
-- **Pick up where you left off.** Home lists your recent Claude Code conversations, including ones from the terminal or the Claude desktop app, with their folder, branch and what you last said. Press A to continue one, or hold R2 to continue it with something new. Below them are your projects, for a new conversation in any of them.
-- **Claude Code on the web.** Home → ↗ Claude Code on the web: paste a session's claude.ai/code link (R5) to open it on the Deck.
-- **Side panel.** Beside the terminal, everything about the open tab: the project, whether Claude is working or needs you, Claude's to-do list as it works through it, other tabs waiting for you (with what Claude is asking), what's left of the context and your 5-hour and weekly limits as three rings, and git: GitHub-style badges for CI, the pull request and commits to push, plus the uncommitted files. The battery and clock sit at its foot (there's no title bar, so the terminal gets the space). CI and pull requests come from the GitHub CLI if it's installed, otherwise from GitHub's public API for public repositories. Toggle the panel on Home under More.
-- **Looks right in Game Mode.** `python3 scripts/steam-art.py` gives Deckhand's Steam library entry its artwork (capsules, hero, logo, icon); the install script runs it too.
-- **Screen stays on while you work.** Trackpad and button input read straight from the controller doesn't count as activity for the desktop, so Deckhand keeps the screen on (and the Deck awake) while you use it or Claude is working, and hands back to the system's own timers after 15 minutes with neither (`keepScreenOnMinutes`).
-- **Restart and reopen.** Home → ⟳ restart quits and starts Deckhand again and reopens your tabs: Claude conversations continue where they were, shells reopen in their folder. When a new AppImage is put in place of the running one, Deckhand says so and the restart picks it up. In Game Mode it asks Steam to start Deckhand again, so it stays a Steam game.
-- **Zed's themes.** One Dark, One Light, Ayu Dark / Mirage / Light and Gruvbox Dark / Light, plus a text size for the whole app (80–140%), both on Home under More, applied as you press and remembered.
-- **Works with any Steam controller layout.** Deckhand reads the Deck's own controller directly (Linux hidraw), so the trackpads and all four back grips work whatever layout Steam uses (see [Troubleshooting](#troubleshooting) for the mouse pointer).
-- **Hands-on tour.** On first launch, a tour lights up each control on Valve's Steam Deck art and waits for you to press it. Replay it from Home or the controls screen.
-- **No typing, ever.** Start new projects by saying their name; answer Claude by voice; everything else is a button.
-- **Made for 1280×800.** Fullscreen automatically when launched from Steam, in Desktop Mode or Game Mode.
-
-| Home | Changes |
+| Permission card | Side panel and prompt ring |
 |---|---|
+| ![Claude asking to edit a file, shown as a choice card](docs/screenshots/permission.png) | ![The prompt ring on the right trackpad, beside the side panel](docs/screenshots/ring.png) |
+| **Home** | **Review changes** |
 | ![Home: recent conversations and projects](docs/screenshots/home.png) | ![Changes: file list and diff](docs/screenshots/changes.png) |
-| **Prompt ring** | **Voice** |
-| ![Prompt ring on the right trackpad](docs/screenshots/ring.png) | ![Voice composer](docs/screenshots/voice.png) |
-| **Controls** | **Tour** |
-| ![Controls map](docs/screenshots/controls.png) | ![Interactive tour](docs/screenshots/tutorial.png) |
+| **Voice** | **Hands-on tour** |
+| ![The voice box while listening](docs/screenshots/voice.png) | ![The interactive controls tour](docs/screenshots/tutorial.png) |
+
+**Talk and steer**
+- **Push-to-talk prompts.** Hold <kbd>R2</kbd> or the <kbd>R4</kbd> back grip, speak, release. On-device Whisper (Transformers.js); the model downloads once and is cached.
+- **Prompt ring.** Rest your thumb on the right trackpad and eight prompts appear around it (run tests, review, commit, explain…); slide and click to send. Make them your own in Settings.
+- **Permission cards.** Claude Code's own options, mirrored as a card you answer with the face buttons, or hold <kbd>R2</kbd> to say what to do instead.
+- **Trackpads that do something.** Trace circles on the left pad to scroll (faster circles scroll further). All four back grips are used.
+
+**Stay on top of the work**
+- **Side panel.** Whether Claude is working or needs you, Claude's to-do list as it works through it, other tabs waiting for you with what Claude is asking, what's left of the context and your 5-hour and weekly limits as rings, and git: GitHub-style badges for CI, the pull request and commits to push, plus the uncommitted files.
+- **Review with the controller.** <kbd>L5</kbd> opens every uncommitted file as a diff; hold <kbd>R2</kbd> to ask Claude about the one you're looking at.
+- **Pick up where you left off.** Home lists recent Claude Code conversations, including ones started in a terminal or the Claude desktop app, with folder, branch and what you last said.
+- **Tabs.** Several Claude sessions and shells side by side; <kbd>L1</kbd>/<kbd>R1</kbd> switch, and background tabs chime when Claude finishes or asks.
+
+**Made for the Deck**
+- **Desktop Mode and Game Mode.** Fullscreen when launched from Steam, with its own Steam library artwork. Steam's on-screen keyboard stays out of the way.
+- **Works with any controller layout.** Deckhand reads the Deck's controller directly (Linux hidraw), so trackpads and back grips work whatever layout Steam uses.
+- **Screen stays on** while you use it or Claude is working, and hands back to the system's own timers after 15 idle minutes.
+- **Restart and reopen.** Home → ⟳ restart brings Deckhand back with your tabs and conversations, also after an update.
+- **Looks like a code editor, not a game.** Zed's One Dark and other Zed themes, Lilex and IBM Plex Sans, a status bar of button hints, text size from 80 to 140%.
+
+## Install
+
+On the Deck, switch to **Desktop Mode**, open **Konsole** and run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/syed-usman/deckhand/main/scripts/install.sh | bash
+```
+
+That downloads the latest AppImage from [Releases](https://github.com/syed-usman/deckhand/releases/latest) into `~/Applications` and adds a menu entry. No root needed. Then:
+
+1. **Add it to Steam:** Steam → Games → *Add a Non-Steam Game to My Library…* → tick **Deckhand**. Run the install command again afterwards to give it its Steam artwork.
+2. **First launch** starts a two-minute controls tour and downloads the speech model in the background.
+3. **No Claude Code yet?** Home shows **⤓ install Claude Code**: press <kbd>A</kbd> twice to run Claude Code's official installer, then run `claude` once to sign in.
+
+**Updating:** run the install command again, then Home → ⟳ restart.
+Prefer Flatpak? Some releases also carry a `.flatpak`: `flatpak install --user Deckhand-*.flatpak`.
+Claude Code inside a distrobox or toolbox? Point `claudeCommand` at it (see [Settings](#settings)).
 
 ## Controls
 
@@ -72,45 +110,43 @@ When Claude asks for permission: D-pad chooses, <kbd>A</kbd> confirms, <kbd>Y</k
 
 A physical keyboard works as usual; F1–F7 stand in for ⧉, L2, R2, ☰, L1, R1 and L5.
 
-### How the controller is read
+<details>
+<summary><b>How the controller is read</b></summary>
 
 Steam normally decides what an app sees from the controller: in Desktop Mode it turns the controls into keyboard and mouse, and even its gamepad layouts hide the trackpads and back grips. Deckhand instead reads the Deck's built-in controller from `/dev/hidraw*` (the same HID reports Steam reads; both get a copy) using a small helper, `src/main/deckpad.py`. Steam's keyboard and mouse copies of the controls are filtered out while that works. If it can't (another device, or `"directInput": false`), Deckhand falls back to the browser Gamepad API with Steam's **Gamepad with Mouse Trackpad** template. The status bar's `pad:` chip says which one is in use, and `~/.config/deckhand/diagnostics.log` records it.
+</details>
 
-## Install on a Steam Deck
+## How it works
 
-1. Switch to **Desktop Mode** and open **Konsole**.
-2. Install (or update) Deckhand for your user, no root needed:
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/syed-usman/deckhand/main/scripts/install.sh | bash
-   ```
-   It downloads the latest AppImage from [Releases](https://github.com/syed-usman/deckhand/releases/latest) into `~/Applications` and adds a menu entry.
-   Prefer Flatpak? Download `Deckhand-x.y.z-x86_64.flatpak` from Releases and run `flatpak install --user Deckhand-*.flatpak` instead.
-3. **Add it to Steam:** Steam → Games → *Add a Non-Steam Game to My Library…* → tick **Deckhand**. Run the install command again afterwards to give it its Steam artwork.
-4. **Controller layout:** nothing to set. Deckhand reads the controller directly, whatever layout Steam uses (see [Troubleshooting](#troubleshooting) if the right trackpad moves the pointer).
-5. **First launch** starts the controls tour (about two minutes). It also downloads the speech model in the background.
-6. **Claude Code:** if it isn't installed yet, Home shows **⤓ install Claude Code**. Press A, then A again in the shell it opens to run Claude Code's official installer, and run `claude` once to sign in. Deckhand notices it by itself.
+Deckhand deliberately **does not re-implement Claude Code**. It runs the official CLI in a pseudo-terminal and maps the controller onto the keys Claude Code already understands.
 
-Already have Claude Code inside a distrobox or toolbox? Point Deckhand at it (see Settings below).
+```mermaid
+flowchart LR
+  pad["Deck controller<br/>(hidraw)"] --> ui
+  mic["Microphone"] --> whisper["Whisper<br/>on the Deck"] --> ui
+  ui["Deckhand<br/>Electron + xterm.js"] -- "keys and text" --> pty["PTY"] --> claude["claude CLI<br/>unmodified"]
+  claude -- "screen and status line" --> ui
+```
 
-**Updating:** run the install command again. Deckhand notices the new version, and Home → ⟳ restart starts it with your tabs reopened.
+- **New models, commands, plugins and MCP servers work the day Claude Code ships them.** <kbd>X</kbd> opens Claude Code's own `/` menu; Deckhand names no model.
+- **No native Node modules.** The PTY bridge and the controller reader are small standard-library Python scripts, so the app keeps working across SteamOS updates.
+- **Nothing to sign in to.** Authentication, billing and updates stay with Claude Code; Deckhand stores no credentials and has no telemetry.
 
-## Troubleshooting
-
-- **The right trackpad moves the mouse pointer.** Deckhand reads the trackpad itself, but Steam's layout also turns it into a mouse (in Desktop Mode it always does). Start Deckhand from your Steam library, then on its page: controller icon → Edit Layout → Trackpads → Right Trackpad → Behavior: None. That layout applies only to Deckhand.
-- **"Claude Code not found".** Use Home → ⤓ install Claude Code (step 6 above), or set `claudeCommand` if it lives in a distrobox.
-- **The screen turns off.** Deckhand keeps it on while you use it or Claude is working, then hands back to the system after `keepScreenOnMinutes` (15). Desktop Mode's own timers are in System Settings → Power Management; Game Mode's are in Steam → Settings → Display and Power.
-- **Something else.** `~/.config/deckhand/diagnostics.log` says how the controller is read; attach it to an [issue](https://github.com/syed-usman/deckhand/issues/new/choose).
+More in [docs/architecture.md](docs/architecture.md).
 
 ## Settings
 
 `~/.config/deckhand/config.json` is created on first launch (Home → **Settings file**). Restart Deckhand after editing.
+
+<details>
+<summary><b>All settings</b></summary>
 
 ```jsonc
 {
   "claudeCommand": ["claude"],              // or ["distrobox", "enter", "dev", "--", "claude"]
   "claudeArgs": [],                         // extra CLI flags for every session
   "projectRoots": ["~/Projects", "~/code"], // folders listed on the Home screen
-  "usagePanel": true, // side panel (project, context, limits, changes, recent actions); gives Deckhand's sessions a status line command
+  "usagePanel": true, // side panel (plan, limits, git); gives Deckhand's sessions a status line command
   "theme": "One Dark", // starting theme; changing it on Home is remembered over this
   "browser": ["flatpak", "run", "com.google.Chrome"], // links and sign-in; [] = system default
   "fullscreen": "auto",                     // true, false, or "auto" (when launched from Steam)
@@ -127,16 +163,29 @@ Already have Claude Code inside a distrobox or toolbox? Point Deckhand at it (se
 Voice models: `Xenova/whisper-tiny.en` (fastest), `Xenova/whisper-base.en` (default, about 2 s per prompt on a Deck-class CPU), `Xenova/whisper-small.en` (noticeably more accurate, a few seconds slower: worth it if voice is how you do everything). Multilingual models without `.en` take a `language`. The model downloads once on first use (about 80 MB for base) and is cached.
 
 **Tip:** set Claude Code's notification channel to the terminal bell (in `/config`) and Deckhand will chime and rumble whenever Claude wants you, even in a background session.
+</details>
 
-## Built to keep up with Claude
+## Troubleshooting
 
-Deckhand deliberately **does not re-implement Claude Code**. It runs the official CLI in a pseudo-terminal and maps the controller onto the keys Claude Code already understands. So:
+<details>
+<summary><b>The right trackpad moves the mouse pointer</b></summary>
 
-- **New models just appear.** Pick them with Claude Code's own `/model` (press <kbd>X</kbd>, choose `/model`). Deckhand doesn't name any model.
-- **New commands, settings, plugins and MCP servers** work the day Claude Code ships them. <kbd>X</kbd> opens Claude Code's own command menu, so nothing needs a Deckhand update.
-- **Updating is Claude Code's job** (`claude update`, or its auto-updater). Deckhand only needs updates for controller and UI improvements.
+Deckhand reads the trackpad itself, but Steam's layout also turns it into a mouse (in Desktop Mode it always does). Start Deckhand from your Steam library, then on its page: controller icon → Edit Layout → Trackpads → Right Trackpad → Behavior: **None**. That layout applies only to Deckhand.
+</details>
 
-Details in [docs/architecture.md](docs/architecture.md).
+<details>
+<summary><b>"Claude Code not found"</b></summary>
+
+Use Home → ⤓ install Claude Code, or set `claudeCommand` if Claude Code lives in a distrobox.
+</details>
+
+<details>
+<summary><b>The screen turns off, or Deckhand quits</b></summary>
+
+Deckhand keeps the screen on while you use it or Claude is working, then hands back to the system after `keepScreenOnMinutes` (15). Desktop Mode's own timers are in System Settings → Power Management; Game Mode's are in Steam → Settings → Display and Power.
+
+`~/.config/deckhand/diagnostics.log` records how the controller is read and why Deckhand last quit; the run before is in `diagnostics.previous.log`. Attach them to an [issue](https://github.com/syed-usman/deckhand/issues/new/choose).
+</details>
 
 ## Development
 
@@ -145,23 +194,36 @@ Linux, Node 20+ and Python 3 are all you need.
 ```bash
 npm install          # also copies UI assets into vendor/
 npm start            # run the app
-npm run preview      # UI-only preview in any browser, with a fake session (no Claude needed)
+npm run preview      # the UI in any browser, with a fake session (no Claude needed)
 npm run check        # syntax checks
 npm run dist         # build dist/Deckhand-x.y.z-x86_64.AppImage
 ```
 
-`npx electron . --selftest --no-sandbox` opens a shell session headlessly, checks the terminal, PTY sizing and voice worker, and writes a report and a screenshot. `npx electron scripts/screenshots.cjs` (with `npm run preview` running) regenerates the README screenshots.
-
-Pushing a `v*` tag builds the AppImage and publishes a GitHub release (see `.github/workflows/release.yml`).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the self-test, screenshots and releases.
 
 ## Roadmap
 
-Planned, roughly in order. Ideas and votes welcome in [issues](https://github.com/syed-usman/deckhand/issues).
+Ideas and votes welcome in [issues](https://github.com/syed-usman/deckhand/issues).
 
-- A demo video
-- Deckhand on Flathub
-- Stop the right trackpad moving the mouse pointer without a Steam layout change
-- Fuller Game Mode support
+- [ ] A demo video
+- [ ] Deckhand on Flathub
+- [ ] The right trackpad without a Steam layout change
+- [ ] Fuller Game Mode support
+
+## Author
+
+<table>
+<tr>
+<td width="110" valign="top"><a href="https://github.com/syed-usman"><img src="https://github.com/syed-usman.png?size=200" width="96" alt="Syed Usman" /></a></td>
+<td valign="top">
+<b>Syed Usman</b>, Senior Infrastructure Engineer in Berlin.<br/>
+I built Deckhand because I wanted to code with Claude from the couch, on the Deck, with nothing but the controller. It's my daily driver.<br/><br/>
+<a href="https://github.com/syed-usman">GitHub</a> · <a href="https://syed-usman.github.io">Website</a><br/><br/>
+If Deckhand is useful to you, a coffee keeps it going:<br/><br/>
+<a href="https://buymeacoffee.com/syedusman"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" height="44" alt="Buy me a coffee" /></a>
+</td>
+</tr>
+</table>
 
 ## How this was built
 
@@ -169,8 +231,8 @@ Deckhand was written almost entirely by Claude (Claude Code and the Claude deskt
 
 ## Privacy
 
-Deckhand has no telemetry and no servers. Voice is transcribed locally; only the speech model files are downloaded from Hugging Face, once. Everything you send to Claude goes through Claude Code, exactly as if you had typed it.
+No telemetry and no servers. Voice is transcribed on the Deck; only the speech model is downloaded from Hugging Face, once. CI and pull request status come from the GitHub CLI or GitHub's public API, asked only with the repository and branch name. Everything you send to Claude goes through Claude Code, exactly as if you had typed it.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Unofficial: Deckhand is not made, endorsed or supported by Anthropic or Valve. "Claude" and "Claude Code" are trademarks of Anthropic; "Steam Deck" is a trademark of Valve.
