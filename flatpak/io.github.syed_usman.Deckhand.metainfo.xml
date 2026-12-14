@@ -72,6 +72,11 @@
     <category>Development</category>
   </categories>
   <releases>
+    <release version="0.1.3" date="2026-12-14">
+      <description>
+        <p>The right trackpad is a mouse cursor, and the prompt ring opens with L2. Continue cloud and Remote Control sessions from Home, delete saved conversations, and copy with Select + R5. Chimes when Claude finishes or needs you, four sizes for the Deck's screen, a new icon, and a Game Mode restart that no longer gets stuck.</p>
+      </description>
+    </release>
     <release version="0.1.2" date="2026-12-13">
       <description>
         <p>A new side panel: Claude's to-do list, other tabs waiting for you, what is left of the context and plan limits as rings, and git with CI and pull request badges. No title bar. In Game Mode, Steam's on-screen keyboard no longer pops up on its own, and restart goes through Steam.</p>

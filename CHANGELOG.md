@@ -1,11 +1,14 @@
 # Changelog
 
-## Unreleased
+## [0.1.3](https://github.com/syed-usman/deckhand/releases/tag/v0.1.3) · 2026-12-14
 
-- The right trackpad is a plain mouse cursor: point, click, drag over the terminal to select (copied for R5). The prompt ring moves to L2 only, and mouse mode is gone.
-- ☁ from another device: continue cloud and Remote Control sessions. ⧉ + B twice deletes a saved conversation. Settings move into a ⚙ settings list. ⧉ + R5 copies.
-- Chimes when Claude finishes and when it needs you. Four sizes: Medium, Large, Extra large, Huge.
-- A new icon and a warm Deckhand theme in Claude's colours.
+- The right trackpad is a plain mouse cursor: point, click, and drag over the terminal to select (copied for R5). The prompt ring opens with L2 only, and mouse mode is gone.
+- Home: ☁ from another device continues your cloud and Remote Control sessions. ⧉ + B twice moves a saved conversation to the trash. Settings move into their own ⚙ settings list.
+- Copy and paste: ⧉ + R5 copies the selection, or Claude's last reply.
+- Chimes: a warm one when Claude finishes, two quick bells when it needs you, and a reminder a minute later.
+- Four sizes, Medium to Huge, each laid out for the Deck's screen.
+- Game Mode restart can no longer get stuck on "already running".
+- A new icon in Claude's colours, and a warm Deckhand theme to choose from (One Dark stays the default).
 
 ## [0.1.2](https://github.com/syed-usman/deckhand/releases/tag/v0.1.2) · 2026-12-13
 
