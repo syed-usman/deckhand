@@ -18,13 +18,9 @@ const S = {
   stack: [],             // screens to return to when the current overlay closes
   focus: 0,
   wheelSel: -1,
-  ringMode: 'l2',        // 'l2' (hold L2 + left stick) | 'pad' (right trackpad)
-  rpadSince: 0,
-  rpadLock: false,
+  ringMode: 'l2',        // hold L2 + left stick
   circ: { prev: null, t: 0, acc: 0, homeAcc: 0, tutAcc: 0, hideAt: 0 },
   selectCombo: false,
-  mouse: false,          // mouse mode (⧉ + right trackpad click)
-  mouseAt: 0,
   fontSize: +(localStorage.getItem('deckhand.fontSize') || 0) || config.fontSize || 15,
   theme: localStorage.getItem('deckhand.theme') || config.theme || 'Deckhand',
   zoom: +(localStorage.getItem('deckhand.zoom') || 0) || 1,
@@ -649,7 +645,6 @@ function renderChips() {
   const vs = S.voiceState;
   show('chip-voice', vs === 'error' ? 'voice not working' : vs.startsWith('loading') ? `getting voice ready ${vs.slice(8)}%` : '', vs === 'error' ? 'warn' : '');
   if (!window.deck) show('chip-pad', ''); // the browser preview has no controller
-  else if (S.mouse) show('chip-pad', 'mouse mode · B exits', '');
   else show('chip-pad', pad.source === 'none' ? 'no controller input' : pad.source === 'gamepad' ? 'trackpads and back grips off' : '');
 }
 
@@ -691,7 +686,7 @@ function renderHud() {
       hints = [hint('LP', 'scroll'), hint(['L1', 'R1'], 'file'), hint('R2', 'ask about this', 'R2'), hint('Y', 'ask to commit', 'Y'), hint('X', 'revert file', 'X'), hint('B', 'back', 'B')];
       break;
     case 'wheel':
-      hints = S.ringMode === 'pad' ? [hint('RP', 'slide to pick · click to send · lift to cancel')] : [hint('LS', 'aim'), hint('L2', 'release to send')];
+      hints = [hint('LS', 'aim'), hint('L2', 'release to send')];
       break;
     case 'composer':
       hints = [hint(S.comp.key, 'hold to talk', 'R2'), hint('A', 'send', 'A'), hint('X', 'clear', 'X'), hint('Y', 'keyboard', 'Y'), hint('B', 'cancel', 'B')];
@@ -1147,7 +1142,7 @@ function renderWheel() {
     const a = (i / n) * 2 * Math.PI, r = (R0 + R1) / 2;
     return `<div data-i="${i}" style="left:${C + r * Math.sin(a)}px;top:${C - r * Math.cos(a)}px">${esc(q.label)}</div>`;
   }).join('');
-  $('ring-tag').textContent = S.ringMode === 'pad' ? 'RIGHT TRACKPAD · slide to a prompt · click the pad to send · lift to cancel' : 'HOLD L2 · tilt the left stick · release L2 to send';
+  $('ring-tag').textContent = 'HOLD L2 · tilt the left stick · release L2 to send';
   S.wheelSel = -2;
   setWheel(-1);
   renderHud();
@@ -1177,7 +1172,7 @@ function fireWheel() {
     S.wheelPractice = false;
     S.overlay = null; $('wheel').hidden = true;
     openOverlay('tutorial');
-    if (p) { markHit(S.ringMode === 'pad' ? 'RPAD' : 'L2'); tutDone(`Picked “${esc(p.label)}”`); }
+    if (p) { markHit('L2'); tutDone(`Picked “${esc(p.label)}”`); }
     else tutStatus('warn', 'Slide (or tilt the left stick) toward a prompt before sending.');
     return;
   }
@@ -1350,12 +1345,11 @@ const CALLOUTS = [
   { part: 'start', side: 'R', y: -10, title: 'Menu ☰', desc: 'home' },
   { part: 'a', side: 'R', y: 44, title: 'A · B · X · Y', desc: 'enter · esc · / commands · mode' },
   { part: 'rs', side: 'R', y: 98, title: 'Right stick', desc: 'scroll · R3: latest' },
-  { part: 'rtp', side: 'R', y: 168, title: 'Right trackpad', desc: 'prompt ring · click to send' },
+  { part: 'rtp', side: 'R', y: 168, title: 'Right trackpad', desc: 'cursor · click' },
 ];
 const GRIPS = [
   ['L1 · R1', 'switch session'], ['L2', 'hold: prompt ring'], ['R2', 'hold to talk'], ['L4', 'stop Claude (esc)'],
   ['L5', 'changes (git diff)'], ['R4', 'hold to talk'], ['R5', 'paste'], ['⧉ + R5', 'copy'], ['⧉ + ↑↓', 'text size'], ['⧉ + B', 'close tab'],
-  ['⧉ + RP click', 'mouse mode'],
 ];
 function renderHelp() {
   $('help-sub').textContent = pad.source === 'direct' ? 'Reading the Deck’s controller directly, so any Steam controller layout works.' : pad.source === 'gamepad' ? 'Using Steam’s virtual gamepad: the trackpads and back grips need direct input (see settings).' : 'No controller input yet.';
@@ -1644,7 +1638,6 @@ function overlayDown(b) {
       else if (b === 'START') openOverlay('home');
       break;
     case 'wheel':
-      if (S.ringMode === 'pad') { if (b === 'RPAD') { S.rpadLock = true; fireWheel(); } else if (b === 'B') cancelWheel(); break; }
       if (b === 'UP') setWheel(0);
       else if (b === 'RIGHT') setWheel(Math.round(prompts.length / 4));
       else if (b === 'DOWN') setWheel(Math.round(prompts.length / 2));
@@ -1685,11 +1678,7 @@ window.addEventListener('pointerdown', noteActivity, true);
 function onDown(b) {
   noteActivity();
   if (b === 'SELECT') { S.selectCombo = false; return; }
-  if (b === 'RPAD' && pad.isHeld('SELECT')) { S.selectCombo = true; setMouseMode(!S.mouse); return; }
-  if (S.mouse) {
-    if (b === 'B' || b === 'L4') { setMouseMode(false); return; }
-    if (MOUSE_BUTTONS.has(b)) return; // Steam turns these into the pointer and its clicks
-  }
+  if (b === 'RPAD') return; // the right pad is the cursor: Steam sends its clicks
   if (b === 'GUIDE' || b === 'QAM') return; // Steam's own buttons
   if (S.overlay) overlayDown(b);
   else terminalDown(b);
@@ -1700,7 +1689,7 @@ function onRepeat(b) {
   else if (!S.overlay && active() && !pad.isHeld('SELECT') && !(active().status === 'asking' && active().ask)) deck.write(active().id, arrowSeq(active(), b));
 }
 function onUp(b) {
-  if (S.mouse && MOUSE_BUTTONS.has(b)) return;
+  if (b === 'RPAD') return;
   if (b === 'SELECT' && S.overlay === 'tutorial') { if (!S.selectCombo) tutPress('SELECT'); return; }
   if (b === 'SELECT') {
     if (!S.selectCombo) { if (S.overlay === 'help') closeOverlay(); else openOverlay('help'); sfx('open'); }
@@ -1732,41 +1721,20 @@ pad.onConnectChange = (connected, source) => {
 };
 pad.attachDirect(deck);
 
-// ------------------------------------------------------------------ mouse mode
-// Deckhand normally owns the trackpads and drops Steam's mouse copies of them. Mouse mode
-// (⧉ + right trackpad click) hands them back: Steam's desktop layout moves the pointer with the
-// right trackpad and clicks with a pad click or R2 (L2: right click). Dragging over the terminal
-// selects text even while Claude Code has mouse reporting on, and a selection is copied, so R5
-// pastes it. B, L4 or the same chord leave it; so does a minute without using the mouse.
-const MOUSE_BUTTONS = new Set(['R2', 'L2', 'RPAD', 'LPAD']);
-const MOUSE_IDLE_MS = 60000;
-
-function setMouseMode(on, why = '') {
-  on = !!on;
-  if (S.mouse === on) return;
-  S.mouse = on;
-  S.mouseAt = Date.now();
-  pad.mouseMode = on;
-  S.rpadLock = true; // the thumb is still on the pad: don't open the prompt ring under it
-  if (on && S.overlay === 'wheel') cancelWheel();
-  document.body.classList.toggle('mouse-mode', on);
-  renderChips();
-  sfx(on ? 'open' : 'back');
-  toast(on ? 'Mouse mode: right trackpad moves, click or R2 clicks, drag selects · B exits'
-    : why === 'idle' ? 'Mouse mode off (unused for a minute)' : 'Mouse mode off');
-  deck.diag?.(`mouse mode ${on ? 'on' : 'off'}${why ? ` (${why})` : ''}`);
-}
-
-for (const t of ['pointermove', 'pointerdown', 'wheel']) {
-  window.addEventListener(t, () => { if (S.mouse) S.mouseAt = Date.now(); }, { capture: true, passive: true });
-}
-setInterval(() => { if (S.mouse && Date.now() - S.mouseAt > MOUSE_IDLE_MS) setMouseMode(false, 'idle'); }, 5000);
+// ------------------------------------------------------------------ cursor
+// The right trackpad is a plain mouse cursor (Steam's trackpad mouse): point, click with a pad
+// click, drag over the terminal to select text, which is copied for R5. The pointer hides after
+// a few seconds without moving.
+let cursorTimer;
+function cursorIdle() { clearTimeout(cursorTimer); document.body.classList.remove('cursor-idle'); cursorTimer = setTimeout(() => document.body.classList.add('cursor-idle'), 3000); }
+window.addEventListener('pointermove', cursorIdle, { capture: true, passive: true });
+cursorIdle();
 
 // Claude Code turns on mouse reporting, so a plain drag would go to it instead of selecting.
 // xterm selects anyway when Shift is held: replay the press with Shift set. (Only then: without
 // mouse reporting a Shift press extends the old selection instead of starting a new one.)
 window.addEventListener('mousedown', (e) => {
-  if (!S.mouse || !e.isTrusted || e.shiftKey || e.button !== 0 || !e.target.closest?.('.xterm')) return;
+  if (!e.isTrusted || e.shiftKey || e.button !== 0 || !e.target.closest?.('.xterm')) return;
   const mode = active()?.term.modes?.mouseTrackingMode;
   if (!mode || mode === 'none') return;
   e.preventDefault();
@@ -1777,7 +1745,6 @@ window.addEventListener('mousedown', (e) => {
 }, true);
 
 window.addEventListener('mouseup', () => {
-  if (!S.mouse) return;
   setTimeout(() => {
     const text = active()?.term.getSelection();
     if (!text?.trim() || text === S.mouseCopied) return;
@@ -1842,7 +1809,7 @@ function analog(now) {
   }
 
   // Left trackpad: circular scrolling. Clockwise = down, faster turns scroll further.
-  const lp = S.mouse ? null : pad.lpad;
+  const lp = pad.lpad;
   const spin = $('spin');
   if (lp && Math.hypot(lp.x, lp.y) > 0.28) {
     const a = Math.atan2(lp.y, lp.x);
@@ -1890,26 +1857,6 @@ function analog(now) {
     if (!spin.hidden && now > S.circ.hideAt) spin.hidden = true;
   }
 
-  // Right trackpad: the prompt ring appears under the thumb (after a short rest, so a
-  // brushing thumb doesn't open it), follows it, and closes when the thumb lifts.
-  const rp = S.mouse ? null : pad.rpad;
-  if (rp) {
-    if (!S.rpadSince) S.rpadSince = now;
-    const tutRing = S.overlay === 'tutorial' && STEPS[S.tut.i].expect.includes('RING') && !S.tut.busy;
-    if (S.overlay !== 'wheel' && !S.rpadLock && !pad.isHeld('SELECT') && (!S.overlay || tutRing) && now - S.rpadSince > 140) openRing('pad');
-    if (S.overlay === 'wheel' && S.ringMode === 'pad') {
-      moveFinger(rp.x, rp.y);
-      if (Math.hypot(rp.x, rp.y) > 0.35) {
-        let ang = Math.atan2(rp.x, -rp.y);
-        if (ang < 0) ang += TAU;
-        setWheel(Math.round(ang / (TAU / prompts.length)) % prompts.length);
-      } else setWheel(-1);
-    }
-  } else {
-    S.rpadSince = 0;
-    S.rpadLock = false;
-    if (S.overlay === 'wheel' && S.ringMode === 'pad' && !S.demo) cancelWheel();
-  }
   requestAnimationFrame(analog);
 }
 requestAnimationFrame(analog);
@@ -1939,7 +1886,7 @@ async function demoScreen(which) {
   await new Promise((r) => setTimeout(r, 600));
   if (which === 'ask') { sendText('fix the spawner'); return; }
   if (which === 'voice') { S.comp.purpose = 'prompt'; openOverlay('composer'); renderComposerKeys(); $('composer').classList.add('listening'); $('composer-title').textContent = 'Listening…'; $('composer-sub').textContent = 'release R2 when you’re done'; $('composer-text').value = 'Now make every tenth wave a boss wave and give the boss a health bar'; return; }
-  if (which === 'ring') { S.demo = true; openRing('pad'); setWheel(1); moveFinger(0.5, -0.45); }
+  if (which === 'ring') { S.demo = true; openRing('l2'); setWheel(1); moveFinger(0.5, -0.45); }
 }
 
 async function runSelftest() {

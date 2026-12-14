@@ -65,8 +65,8 @@ export const STEPS = [
   },
   {
     title: 'Prompt ring',
-    body: 'Rest your thumb on the <b>right trackpad</b>: a ring of ready-made prompts appears. Slide to one and <b>click the pad</b> to send it; lift your thumb to cancel. Holding <b>L2</b> and tilting the left stick works too. <b>Pick one now</b> (nothing is sent).',
-    parts: ['rtp', 'l2'], expect: ['RING'],
+    body: 'Hold <b>L2</b>: a ring of ready-made prompts appears. Tilt the <b>left stick</b> toward one and <b>release L2</b> to send it. (The <b>right trackpad</b> is a mouse cursor: point and click.) <b>Pick one now</b> (nothing is sent).',
+    parts: ['l2'], expect: ['RING'],
   },
   {
     title: 'Commands and modes',

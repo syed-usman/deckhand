@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The right trackpad is a plain mouse cursor: point, click, drag over the terminal to select (copied for R5). The prompt ring moves to L2 only, and mouse mode is gone.
+- ☁ from another device: continue cloud and Remote Control sessions. ⧉ + B twice deletes a saved conversation. Settings move into a ⚙ settings list. ⧉ + R5 copies.
+- Chimes when Claude finishes and when it needs you. Four sizes: Medium, Large, Extra large, Huge.
+- A new icon and a warm Deckhand theme in Claude's colours.
+
 ## [0.1.2](https://github.com/syed-usman/deckhand/releases/tag/v0.1.2) · 2026-12-13
 
 - A new side panel: Claude's to-do list, other tabs waiting for you with what Claude is asking, what's left of the context and the 5-hour and weekly limits as rings, and git with GitHub-style badges for CI, the pull request and commits to push.

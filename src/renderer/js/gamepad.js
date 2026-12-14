@@ -36,7 +36,6 @@ export class Input {
     this.lastActivity = -1e9;
     this._trigSeen = new Set();
     this.keyHeld = new Set();
-    this.mouseMode = false;         // mouse mode: Steam's trackpad mouse and clicks pass through
     this.onConnectChange = null;
     window.addEventListener('gamepadconnected', () => this._refresh());
     window.addEventListener('gamepaddisconnected', () => this._refresh());
@@ -158,10 +157,12 @@ export class Input {
   }
 
   _mouse(e) {
-    if (this.source !== 'direct' || this.mouseMode) return;
+    if (this.source !== 'direct') return;
     if (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents) return; // touchscreen: always fine
-    // The trackpads belong to Deckhand: drop Steam's mouse/scroll copies of them.
-    if (this._echoing() || this.lpad || this.rpad) {
+    // The right trackpad is the cursor: let Steam's mouse through while it is touched or clicked.
+    // Drop the left trackpad's copies (Deckhand scrolls with it) and clicks that copy other buttons.
+    const right = this.rpad || this.held.has('RPAD');
+    if (this.lpad || (this._echoing() && !right)) {
       e.preventDefault();
       e.stopImmediatePropagation();
     }

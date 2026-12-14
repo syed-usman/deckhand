@@ -27,7 +27,7 @@
 
 ## Why
 
-A Steam Deck is a capable Linux PC you can hold, but its on-screen keyboard is no way to pair-program. Deckhand puts every Claude Code interaction on the controls the Deck already has: push-to-talk for prompts, a ring of prompts under your right thumb, face buttons for approvals, circular scrolling on the left trackpad and the back grips for stop and review. Underneath runs the real `claude` CLI, unmodified.
+A Steam Deck is a capable Linux PC you can hold, but its on-screen keyboard is no way to pair-program. Deckhand puts every Claude Code interaction on the controls the Deck already has: push-to-talk for prompts, a ring of prompts on L2, face buttons for approvals, circular scrolling on the left trackpad, a mouse cursor on the right one and the back grips for stop and review. Underneath runs the real `claude` CLI, unmodified.
 
 <table>
 <tr>
@@ -41,7 +41,7 @@ A Steam Deck is a capable Linux PC you can hold, but its on-screen keyboard is n
 
 | Permission card | Side panel and prompt ring |
 |---|---|
-| ![Claude asking to edit a file, shown as a choice card](docs/screenshots/permission.png) | ![The prompt ring on the right trackpad, beside the side panel](docs/screenshots/ring.png) |
+| ![Claude asking to edit a file, shown as a choice card](docs/screenshots/permission.png) | ![The prompt ring, beside the side panel](docs/screenshots/ring.png) |
 | **Home** | **Review changes** |
 | ![Home: recent conversations and projects](docs/screenshots/home.png) | ![Changes: file list and diff](docs/screenshots/changes.png) |
 | **Voice** | **Hands-on tour** |
@@ -49,7 +49,7 @@ A Steam Deck is a capable Linux PC you can hold, but its on-screen keyboard is n
 
 **Talk and steer**
 - **Push-to-talk prompts.** Hold <kbd>R2</kbd> or the <kbd>R4</kbd> back grip, speak, release. On-device Whisper (Transformers.js); the model downloads once and is cached.
-- **Prompt ring.** Rest your thumb on the right trackpad and eight prompts appear around it (run tests, review, commit, explain…); slide and click to send. Make them your own in Settings.
+- **Prompt ring.** Hold <kbd>L2</kbd> and eight prompts appear around a ring (run tests, review, commit, explain…); tilt the left stick to one and release to send. Make them your own in Settings.
 - **Permission cards.** Claude Code's own options, mirrored as a card you answer with the face buttons, or hold <kbd>R2</kbd> to say what to do instead.
 - **Trackpads that do something.** Trace circles on the left pad to scroll (faster circles scroll further). All four back grips are used.
 
@@ -96,7 +96,7 @@ Claude Code inside a distrobox or toolbox? Point `claudeCommand` at it (see [Set
 | <kbd>Y</kbd> | Shift+Tab: cycle permission mode (normal / accept edits / plan) |
 | D-pad, left stick | Arrow keys: menus, options, prompt history |
 | Left trackpad | Draw circles to scroll (clockwise = down); click to jump to the latest output |
-| Right trackpad | Rest your thumb: prompt ring. Slide to a prompt, click to send, lift to cancel |
+| Right trackpad | Mouse cursor: point, click the pad to click, drag over the terminal to select text (copied for <kbd>R5</kbd>) |
 | Right stick | Scroll |
 | <kbd>R2</kbd> or <kbd>R4</kbd> (hold) | Push-to-talk, release to transcribe; then <kbd>A</kbd> sends |
 | <kbd>L2</kbd> (hold) | Prompt ring, aimed with the left stick, release to send |
@@ -108,7 +108,6 @@ Claude Code inside a distrobox or toolbox? Point `claudeCommand` at it (see [Set
 | <kbd>L3</kbd> / <kbd>R3</kbd> | Tab (autocomplete) / jump to latest output |
 | <kbd>☰</kbd> | Home: open sessions, recent conversations, projects |
 | <kbd>⧉</kbd> | Controls map. Hold + ↑/↓ changes text size; hold + <kbd>B</kbd> closes the tab (press twice if it is still running) |
-| <kbd>⧉</kbd> + right trackpad click | Mouse mode: the trackpads go back to Steam's mouse, so you can point, click (pad click or <kbd>R2</kbd>, <kbd>L2</kbd> right-clicks) and drag to select text, which is copied for <kbd>R5</kbd>. <kbd>B</kbd>, <kbd>L4</kbd> or the same chord leaves it; it also turns off after a minute unused |
 
 When Claude asks for permission: D-pad chooses, <kbd>A</kbd> confirms, <kbd>Y</kbd> allows for the session, <kbd>B</kbd> declines.
 
@@ -172,9 +171,9 @@ Voice models: `Xenova/whisper-tiny.en` (fastest), `Xenova/whisper-base.en` (defa
 ## Troubleshooting
 
 <details>
-<summary><b>The right trackpad moves the mouse pointer</b></summary>
+<summary><b>The right trackpad doesn't move the cursor</b></summary>
 
-Deckhand reads the trackpad itself, but Steam's layout also turns it into a mouse (in Desktop Mode it always does). Start Deckhand from your Steam library, then on its page: controller icon → Edit Layout → Trackpads → Right Trackpad → Behavior: **None**. That layout applies only to Deckhand.
+The cursor comes from Steam's controller layout, which in Desktop Mode always makes the right trackpad a mouse. In Game Mode, open Deckhand's page in your library: controller icon → Edit Layout → Trackpads → Right Trackpad → Behavior: **Mouse** (if you set it to None for an older Deckhand, set it back).
 </details>
 
 <details>
@@ -211,7 +210,6 @@ Ideas and votes welcome in [issues](https://github.com/syed-usman/deckhand/issue
 
 - [ ] A demo video
 - [ ] Deckhand on Flathub
-- [ ] The right trackpad without a Steam layout change
 - [ ] Fuller Game Mode support
 
 ## Author
