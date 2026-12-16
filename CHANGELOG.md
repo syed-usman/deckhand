@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- L1 / R1 switch tabs on Home too, as the legend beside the tabs says, and take you to that tab (they used to jump between Home's sections).
 - Profiles: work and personal (or more) kept apart, each with its own Claude account, project folders, browser (a Chrome profile) and git identity. A project in a profile's folder always opens with it; links from its tabs open in its browser; tabs and the side panel show the profile. Home → ⚙ settings → + add a work profile.
 - Settings → ♪ sounds: on, chimes only, or off.
 - The battery is a battery icon (fill for the level, a bolt when charging, red when low) instead of a percentage; the percentage is in its tooltip.

@@ -692,6 +692,7 @@ async function gitFor(cwd, maxAge = 4000) {
 }
 
 // ------------------------------------------------------------------ chrome
+const tabHint = () => (S.sessions.length > 1 ? hint(['L1', 'R1'], 'switch tab') : '');
 function renderTabs() {
   const n = S.sessions.length;
   $('tabs').innerHTML = S.sessions.map((s, i) => `<div class="tab ${s.status} ${i === S.active ? 'active' : ''} ${multi() ? 'pf' : ''}" data-tab="${i}" style="--pc:${profileOf(s.profile).color}"><span class="dot"></span>${ptag(s.profile)}${esc(s.name)}<span class="x" data-close="${i}" title="Close">×</span></div>`).join('') +
@@ -763,9 +764,9 @@ function renderHud() {
       hints = it?.kind === 'thread'
         ? [hint('DPAD', 'move'), hint('A', 'continue', 'A'), hint('R2', 'continue and say…', 'R2'), hint('X', 'new here', 'X'), hint('Y', 'changes', 'Y'), hint(['SELECT', 'B'], 'delete'), S.sessions.length ? hint('B', 'back', 'B') : '']
         : S.homeView ? [hint('DPAD', 'move'), it?.kind === 'paccount' ? '' : hint('A', CYCLE[it?.kind]?.[0] || (it?.kind === 'back' ? 'back' : it?.kind === 'paddwork' ? 'add' : 'open'), 'A'), CYCLE[it?.kind] && it.kind !== 'profile' ? hint('X', CYCLE[it.kind][1], 'X') : '', hint('B', 'back', 'B')]
-        : it?.kind === 'profile' ? [hint('DPAD', 'move'), hint('A', 'switch profile', 'A'), hint(['L1', 'R1'], 'section'), hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : '']
-        : it?.kind === 'web' ? [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', 'pick a session', 'A'), hint('R5', 'paste a link', 'R5'), S.sessions.length ? hint('B', 'back', 'B') : '']
-        : [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', it?.kind === 'project' ? 'new conversation' : it?.kind === 'theme' ? 'next theme' : it?.kind === 'textsize' ? 'bigger' : it?.kind === 'restart' ? 'restart' : 'open', 'A'), it?.kind === 'theme' || it?.kind === 'textsize' || it?.kind === 'sounds' ? hint('X', it.kind === 'textsize' ? 'smaller' : 'previous', 'X') : '', it?.cwd ? hint('Y', 'changes', 'Y') : '', it?.kind === 'session' ? hint('X', 'close', 'X') : it?.cwd ? hint('X', 'shell here', 'X') : '', hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : ''];
+        : it?.kind === 'profile' ? [hint('DPAD', 'move'), hint('A', 'switch profile', 'A'), tabHint(), hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : '']
+        : it?.kind === 'web' ? [hint('DPAD', 'move'), tabHint(), hint('A', 'pick a session', 'A'), hint('R5', 'paste a link', 'R5'), S.sessions.length ? hint('B', 'back', 'B') : '']
+        : [hint('DPAD', 'move'), tabHint(), hint('A', it?.kind === 'project' ? 'new conversation' : it?.kind === 'theme' ? 'next theme' : it?.kind === 'textsize' ? 'bigger' : it?.kind === 'restart' ? 'restart' : 'open', 'A'), it?.kind === 'theme' || it?.kind === 'textsize' || it?.kind === 'sounds' ? hint('X', it.kind === 'textsize' ? 'smaller' : 'previous', 'X') : '', it?.cwd ? hint('Y', 'changes', 'Y') : '', it?.kind === 'session' ? hint('X', 'close', 'X') : it?.cwd ? hint('X', 'shell here', 'X') : '', hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : ''];
       break;
     }
     case 'changes':
@@ -1125,14 +1126,13 @@ function setupNote() {
     Installed elsewhere? Set <code>claudeCommand</code> in the settings file.</div>`;
 }
 
-// L1 / R1 on Home: to the first row of the previous / next section.
-function jumpSection(dir) {
-  const sect = homeItems().map((it) => (S.homeView ? 'Settings' : SECTION[it.kind] || 'More'));
-  const starts = sect.map((s, i) => (i === 0 || s !== sect[i - 1] ? i : -1)).filter((i) => i >= 0);
-  const cur = starts.filter((i) => i <= S.focus).pop() ?? 0;
-  const k = starts.indexOf(cur);
-  const target = dir > 0 ? starts[Math.min(starts.length - 1, k + 1)] : S.focus > cur ? cur : starts[Math.max(0, k - 1)];
-  setHomeFocus(target);
+// L1 / R1 mean the same everywhere: the previous / next tab, as the legend beside the tabs says.
+// From Home they switch and go straight to that tab.
+function homeTab(dir) {
+  if (S.sessions.length < 2) return;
+  activate(S.active + dir);
+  sfx('move');
+  closeOverlay(true);
 }
 
 function setHomeFocus(i) {
@@ -1797,7 +1797,7 @@ function overlayDown(b) {
       else if (TALK.has(b)) startTalk(b);
       else if ((b === 'B' || b === 'START') && S.sessions.length) { sfx('back'); closeOverlay(true); }
       else if (b === 'UP' || b === 'DOWN') setHomeFocus(S.focus + (b === 'DOWN' ? 1 : -1));
-      else if (b === 'L1' || b === 'R1') jumpSection(b === 'R1' ? 1 : -1);
+      else if (b === 'L1' || b === 'R1') homeTab(b === 'R1' ? 1 : -1);
       break;
     }
     case 'changes':
