@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Settings → ♪ sounds: on, chimes only, or off.
+- The battery is a battery icon (fill for the level, a bolt when charging, red when low) instead of a percentage; the percentage is in its tooltip.
 - Side panel: Claude's latest steps (what it ran, edited or read, how long ago, a live clock on the one still running, a red ✕ on failures), and the commands running in the background with how long they've been going.
 - Run in the background: when Claude Code offers Ctrl+B for a long-running command, a highlighted chip appears in the bottom bar. Press ⧉ + A, or click the chip or the words in the terminal.
 - The left trackpad (and right stick) scroll a long transcript in the voice box.

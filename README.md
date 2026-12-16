@@ -59,7 +59,7 @@ A Steam Deck is a capable Linux PC you can hold, but its on-screen keyboard is n
 - **Pick up where you left off.** Home lists recent Claude Code conversations, including ones started in a terminal or the Claude desktop app, with folder, branch and what you last said. <kbd>⧉</kbd> + <kbd>B</kbd> twice deletes one (it goes to the trash).
 - **Continue from another device.** Home → ☁ from another device lists your Claude Code cloud sessions, including ones your laptop or phone shares with Remote Control, and opens the one you pick on the Deck.
 - **Copy and paste.** <kbd>⧉</kbd> + <kbd>R5</kbd> copies the selected text or Claude's last reply; <kbd>R5</kbd> pastes.
-- **Tabs.** Several Claude sessions and shells side by side; <kbd>L1</kbd>/<kbd>R1</kbd> switch, and background tabs chime when Claude finishes or asks.
+- **Tabs.** Several Claude sessions and shells side by side; <kbd>L1</kbd>/<kbd>R1</kbd> switch, and background tabs chime when Claude finishes or asks. Home → ⚙ settings → ♪ sounds turns the sounds off, or keeps only the chimes.
 
 **Made for the Deck**
 - **Desktop Mode and Game Mode.** Fullscreen when launched from Steam, with its own Steam library artwork. Steam's on-screen keyboard stays out of the way.
@@ -158,7 +158,7 @@ More in [docs/architecture.md](docs/architecture.md).
   "directInput": true,                      // read the Deck's controller directly (trackpads, back grips)
   "circleScrollLines": 36,                  // lines per full circle on the left trackpad; negative flips it
   "rumble": true,
-  "sounds": true,
+  "sounds": true,                           // false starts silent; Home → ⚙ settings → ♪ sounds also offers "chimes only"
   "voice": { "enabled": true, "model": "Xenova/whisper-base.en", "autoSend": false },
   "quickPrompts": [{ "label": "Run tests", "text": "Run the tests and fix anything that fails." }]
 }

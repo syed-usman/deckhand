@@ -1,6 +1,6 @@
 // Deckhand UI: sessions, controller actions, overlays.
 import { Input } from './gamepad.js';
-import { sfx, setSoundEnabled } from './fx.js';
+import { sfx, setSoundMode } from './fx.js';
 import { Voice } from './voice.js';
 import { deckMap, STEPS } from './tutorial.js';
 import { THEMES } from './themes.js';
@@ -8,7 +8,17 @@ import { THEMES } from './themes.js';
 const deck = window.deck || (await import('./mock-bridge.js')).createMockDeck();
 const $ = (id) => document.getElementById(id);
 const config = await deck.getConfig();
-setSoundEnabled(config.sounds !== false);
+const SOUND_MODES = ['all', 'chimes', 'off'];
+const SOUND_NAME = { all: 'on', chimes: 'chimes only', off: 'off' };
+let soundMode = localStorage.getItem('deckhand.sounds') || (config.sounds === false ? 'off' : 'all');
+if (!SOUND_MODES.includes(soundMode)) soundMode = 'all';
+setSoundMode(soundMode);
+function cycleSounds(dir) {
+  soundMode = SOUND_MODES[(SOUND_MODES.indexOf(soundMode) + dir + SOUND_MODES.length) % SOUND_MODES.length];
+  setSoundMode(soundMode);
+  try { localStorage.setItem('deckhand.sounds', soundMode); } catch { /* private mode */ }
+  sfx(soundMode === 'chimes' ? 'done' : 'select'); // a sample of what stays on
+}
 const params = new URLSearchParams(location.search);
 
 const S = {
@@ -711,8 +721,14 @@ navigator.getBattery?.().then((b) => {
   const draw = () => {
     const el = $('chip-battery');
     el.hidden = false;
-    el.textContent = `${b.charging ? '⚡' : ''}${Math.round(b.level * 100)}%`;
-    el.className = b.level < 0.2 && !b.charging ? 'warn' : '';
+    // A battery drawing, not a number: the fill shows the level, a bolt shows charging.
+    const pct = Math.round(b.level * 100);
+    const low = b.level < 0.2 && !b.charging;
+    const w = Math.max(1.5, 17 * b.level);
+    el.innerHTML = `<svg class="batt" viewBox="0 0 26 13" width="26" height="13" aria-hidden="true"><rect x="0.75" y="0.75" width="21.5" height="11.5" rx="3" class="shell"/><rect x="23.4" y="4" width="2" height="5" rx="1" class="nub"/><rect x="3" y="3" width="${w}" height="7" rx="1.5" class="fill"/>${b.charging ? '<path d="M12.6 1.6 8.4 7.2h3.4l-1.3 4.2 4.4-5.8h-3.4z" class="bolt"/>' : ''}</svg>`;
+    el.title = `Battery ${pct}%${b.charging ? ', charging' : ''}`;
+    el.setAttribute('aria-label', el.title);
+    el.className = low ? 'low' : b.charging ? 'charging' : '';
   };
   b.addEventListener('levelchange', draw);
   b.addEventListener('chargingchange', draw);
@@ -730,9 +746,9 @@ function renderHud() {
       left = `${S.sessions.length} open · ${threads.length} recent`;
       hints = it?.kind === 'thread'
         ? [hint('DPAD', 'move'), hint('A', 'continue', 'A'), hint('R2', 'continue and say…', 'R2'), hint('X', 'new here', 'X'), hint('Y', 'changes', 'Y'), hint(['SELECT', 'B'], 'delete'), S.sessions.length ? hint('B', 'back', 'B') : '']
-        : S.homeView ? [hint('DPAD', 'move'), hint('A', it?.kind === 'theme' ? 'next theme' : it?.kind === 'textsize' ? 'bigger' : it?.kind === 'back' ? 'back' : 'open', 'A'), it?.kind === 'theme' || it?.kind === 'textsize' ? hint('X', it.kind === 'theme' ? 'previous' : 'smaller', 'X') : '', hint('B', 'back', 'B')]
+        : S.homeView ? [hint('DPAD', 'move'), hint('A', it?.kind === 'theme' ? 'next theme' : it?.kind === 'textsize' ? 'bigger' : it?.kind === 'sounds' ? 'next' : it?.kind === 'back' ? 'back' : 'open', 'A'), it?.kind === 'theme' || it?.kind === 'textsize' || it?.kind === 'sounds' ? hint('X', it.kind === 'textsize' ? 'smaller' : 'previous', 'X') : '', hint('B', 'back', 'B')]
         : it?.kind === 'web' ? [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', 'pick a session', 'A'), hint('R5', 'paste a link', 'R5'), S.sessions.length ? hint('B', 'back', 'B') : '']
-        : [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', it?.kind === 'project' ? 'new conversation' : it?.kind === 'theme' ? 'next theme' : it?.kind === 'textsize' ? 'bigger' : it?.kind === 'restart' ? 'restart' : 'open', 'A'), it?.kind === 'theme' || it?.kind === 'textsize' ? hint('X', it.kind === 'theme' ? 'previous' : 'smaller', 'X') : '', it?.cwd ? hint('Y', 'changes', 'Y') : '', it?.kind === 'session' ? hint('X', 'close', 'X') : it?.cwd ? hint('X', 'shell here', 'X') : '', hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : ''];
+        : [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', it?.kind === 'project' ? 'new conversation' : it?.kind === 'theme' ? 'next theme' : it?.kind === 'textsize' ? 'bigger' : it?.kind === 'restart' ? 'restart' : 'open', 'A'), it?.kind === 'theme' || it?.kind === 'textsize' || it?.kind === 'sounds' ? hint('X', it.kind === 'textsize' ? 'smaller' : 'previous', 'X') : '', it?.cwd ? hint('Y', 'changes', 'Y') : '', it?.kind === 'session' ? hint('X', 'close', 'X') : it?.cwd ? hint('X', 'shell here', 'X') : '', hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : ''];
       break;
     }
     case 'changes':
@@ -889,6 +905,7 @@ function settingsItems() {
     { kind: 'back', name: '‹ back' },
     { kind: 'theme', name: '◐ theme', end: S.theme, about: 'Zed’s built-in themes. <b>A</b> or <b>→</b>: next theme · <b>X</b> or <b>←</b>: previous. It changes as you press, and Deckhand remembers it.' },
     { kind: 'textsize', name: 'Aa size', end: SIZES[S.size].name, about: 'Medium, Large, Extra large or Huge, each laid out for the Deck’s screen: the conversation grows most, the side panel stays slim. <b>A</b> or <b>→</b>: bigger · <b>X</b> or <b>←</b>: smaller. It changes as you press. In a session, hold <b>⧉</b> and press up or down to fine-tune only the terminal text.' },
+    { kind: 'sounds', name: '♪ sounds', end: SOUND_NAME[soundMode], about: 'On: every sound, from button clicks to the chimes. Chimes only: just the chime when Claude finishes and the bells when it needs you. Off: silent. <b>A</b> or <b>→</b>: next · <b>X</b> or <b>←</b>: previous.' },
     { kind: 'usage', name: '▥ side panel', end: S.usagePanel ? 'on' : 'off', about: 'A panel beside the terminal: what Claude is doing and its to-do list, other tabs waiting for you, what is left of the context and your plan limits, git with CI and pull request badges, and the battery and clock. <b>A</b>: turn on or off.' },
     { kind: 'fullscreen', name: '⛶ toggle fullscreen' },
     { kind: 'tutorial', name: '? controls tour', about: 'The two-minute tour of every control.' },
@@ -964,7 +981,7 @@ async function renderHomeDetail() {
   if (!it.cwd) {
     el.innerHTML = `<div class="h1">${esc(it.name.replace(/^\W+\s*/, ''))}</div><p class="empty">${it.about || ''}</p>` +
       (!config.claudeFound && it.kind === 'shell' ? setupNote() : '') +
-      `<div class="actions"><span class="btn primary" data-act="A">${glyph('A')}open</span></div>`;
+      `<div class="actions"><span class="btn primary" data-act="A">${glyph('A')}${({ theme: 'next theme', textsize: 'bigger', sounds: 'next', usage: S.usagePanel ? 'turn off' : 'turn on', restart: 'restart', back: 'back' })[it.kind] || 'open'}</span>${({ theme: 'previous', textsize: 'smaller', sounds: 'previous' })[it.kind] ? `<span class="btn" data-act="X">${glyph('X')}${({ theme: 'previous', textsize: 'smaller', sounds: 'previous' })[it.kind]}</span>` : ''}</div>`;
     return;
   }
   const want = it.cwd;
@@ -1072,6 +1089,7 @@ async function activateHome(alt = false) {
   if (it.kind === 'tutorial') { startTutorial(); return; }
   if (it.kind === 'theme') { cycleTheme(alt ? -1 : 1); renderHome(false); return; }
   if (it.kind === 'usage') { toggleUsage(); renderHome(false); return; }
+  if (it.kind === 'sounds') { cycleSounds(alt ? -1 : 1); renderHome(false); return; }
   if (it.kind === 'textsize') { stepZoom(alt ? -1 : 1); renderHome(false); return; }
   if (it.kind === 'shell') { closeOverlay(true); await openSession({ cwd: '~', kind: 'shell' }); return; }
   if (it.kind === 'install') { closeOverlay(true); if (await openSession({ cwd: '~', kind: 'shell', prompt: 'curl -fsSL https://claude.ai/install.sh | bash', typeOnly: true })) toast('Press A to run Claude Code’s installer'); return; }
@@ -1692,6 +1710,7 @@ function overlayDown(b) {
       const it = homeItems()[S.focus];
       if (it?.kind === 'theme' && ['A', 'X', 'LEFT', 'RIGHT'].includes(b)) { cycleTheme(b === 'A' || b === 'RIGHT' ? 1 : -1); renderHome(false); }
       else if (it?.kind === 'textsize' && ['A', 'X', 'LEFT', 'RIGHT'].includes(b)) { stepZoom(b === 'A' || b === 'RIGHT' ? 1 : -1); renderHome(false); }
+      else if (it?.kind === 'sounds' && ['A', 'X', 'LEFT', 'RIGHT'].includes(b)) { cycleSounds(b === 'A' || b === 'RIGHT' ? 1 : -1); renderHome(false); }
       else if (b === 'B' && pad.isHeld('SELECT') && it?.kind === 'thread') { S.selectCombo = true; requestDelete(it.thread); }
       else if (b === 'B' && S.homeView) openSettings(false);
       else if (b === 'R5' && it?.kind === 'web') openWebLink();

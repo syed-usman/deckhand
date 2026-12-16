@@ -1,9 +1,12 @@
 // Tiny synthesized UI sounds (no audio files) and rumble patterns.
 
 let ctx = null;
-let enabled = true;
+// 'all': every sound · 'chimes': only the chimes for done and needs you · 'off': silent.
+let mode = 'all';
+const CHIMES = new Set(['ask', 'done']);
 
-export function setSoundEnabled(v) { enabled = v; }
+export function setSoundMode(m) { mode = m === 'chimes' || m === 'off' ? m : 'all'; }
+export function setSoundEnabled(v) { setSoundMode(v ? 'all' : 'off'); }
 
 function tone(freq, start, dur, type = 'sine', gain = 0.06) {
   ctx ||= new AudioContext();
@@ -42,6 +45,6 @@ const SOUNDS = {
 };
 
 export function sfx(name) {
-  if (!enabled) return;
+  if (mode === 'off' || (mode === 'chimes' && !CHIMES.has(name))) return;
   try { SOUNDS[name]?.(); } catch { /* audio not available yet */ }
 }

@@ -71,6 +71,15 @@ body.no-tabs .stage { top: var(--top); }
 .usage-foot .sys { flex-wrap: wrap; row-gap: 6px; }
 .usage-foot #chip-clock { order: 1; font-size: 15px; }
 .usage-foot #chip-battery { order: 2; margin-left: auto; }
+#chip-battery { display: inline-flex; align-items: center; }
+#chip-battery[hidden] { display: none; }
+.batt { display: block; }
+.batt .shell { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.batt .nub { fill: var(--muted); }
+.batt .fill { fill: var(--text); }
+#chip-battery.charging .batt .fill { fill: var(--green); }
+#chip-battery.low .batt .fill { fill: var(--red); }
+.batt .bolt { fill: var(--strong); stroke: var(--editor, #1e1e1e); stroke-width: 1; paint-order: stroke; }
 .usage-foot #chip-claude, .usage-foot #chip-voice, .usage-foot #chip-pad { order: 0; flex-basis: 100%; white-space: normal; }
 .usage .head { padding-top: 12px; }
 .usage .proj { font: 600 17px/1.25 var(--sans); color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
