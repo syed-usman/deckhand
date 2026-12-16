@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Profiles: work and personal (or more) kept apart, each with its own Claude account, project folders, browser (a Chrome profile) and git identity. A project in a profile's folder always opens with it; links from its tabs open in its browser; tabs and the side panel show the profile. Home → ⚙ settings → + add a work profile.
 - Settings → ♪ sounds: on, chimes only, or off.
 - The battery is a battery icon (fill for the level, a bolt when charging, red when low) instead of a percentage; the percentage is in its tooltip.
 - Side panel: Claude's latest steps (what it ran, edited or read, how long ago, a live clock on the one still running, a red ✕ on failures), and the commands running in the background with how long they've been going.

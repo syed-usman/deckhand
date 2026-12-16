@@ -21,6 +21,18 @@ function cycleSounds(dir) {
 }
 const params = new URLSearchParams(location.search);
 
+// ------------------------------------------------------------------ profiles
+// Work and personal (or more) kept apart: each profile has its own Claude account, project
+// folders and browser. Home shows one profile at a time; tabs of every profile stay open, each
+// marked with its profile's colour.
+let PROFILES = config.profiles?.length ? config.profiles : [{ id: 'personal', name: 'Personal', color: '#56b6c2', isDefault: true, browser: [], browserLabel: 'system default', signedIn: true }];
+const multi = () => PROFILES.length > 1;
+const profileOf = (id) => PROFILES.find((p) => p.id === id) || PROFILES[0];
+let BROWSERS = [];
+const loadBrowsers = async () => { BROWSERS = (await deck.profileBrowsers?.().catch(() => null)) || []; };
+// A small coloured name tag, only when there is more than one profile.
+const ptag = (id, always = false) => (multi() && (always || !profileOf(id).isDefault) ? `<span class="ptag" style="--pc:${profileOf(id).color}">${esc(profileOf(id).name)}</span>` : '');
+
 const S = {
   sessions: [],
   active: -1,
@@ -35,7 +47,8 @@ const S = {
   theme: localStorage.getItem('deckhand.theme') || config.theme || 'One Dark',
   zoom: +(localStorage.getItem('deckhand.zoom') || 0) || 1,
   usagePanel: (localStorage.getItem('deckhand.usagePanel') ?? String(config.usagePanel !== false)) === 'true',
-  limits: null, // rate_limits from the newest status update: they're per account, not per session
+  limitsBy: {}, // profile id -> rate_limits from its newest status update: they're per account
+  prof: '', // the profile Home shows
   comp: { listening: false, busy: false, fresh: false, purpose: 'prompt', target: null, key: 'R2' },
   tut: { i: 0, got: new Set(), busy: false, listening: false, voiceFailed: false },
   wheelPractice: false,
@@ -144,7 +157,7 @@ function arrowSeq(s, dir) {
   return (app ? '\x1bO' : '\x1b[') + ARROWS[dir];
 }
 
-async function openSession({ cwd, kind = 'claude', prompt, thread, web, typeOnly = false } = {}) {
+async function openSession({ cwd, kind = 'claude', prompt, thread, web, typeOnly = false, profile = S.prof } = {}) {
   const pane = document.createElement('div');
   pane.className = 'term-pane';
   const host = document.createElement('div');
@@ -191,7 +204,7 @@ async function openSession({ cwd, kind = 'claude', prompt, thread, web, typeOnly
   await document.fonts.ready;
   fit.fit();
 
-  const res = await deck.createSession({ cwd, kind, cols: term.cols, rows: term.rows, resume: thread ? { id: thread.id, file: thread.file } : undefined, web });
+  const res = await deck.createSession({ cwd, kind, cols: term.cols, rows: term.rows, resume: thread ? { id: thread.id, file: thread.file } : undefined, web, profile });
   if (!res || res.error) {
     term.dispose();
     pane.remove();
@@ -201,7 +214,7 @@ async function openSession({ cwd, kind = 'claude', prompt, thread, web, typeOnly
     return null;
   }
   const short = (t) => (t.length > 28 ? `${t.slice(0, 27)}…` : t);
-  const s = { id: res.id, name: kind === 'shell' ? `shell · ${res.name}` : thread ? short(thread.title) : web ? 'on the web' : res.name, threadId: thread?.id, title: thread?.title, cwd: res.cwd, kind, term, fit, pane, status: 'idle', scanTimer: 0, scroll: 0, lastPrompt: '', pending: prompt || '', pendingTypeOnly: typeOnly, pendingTimer: 0, ask: null };
+  const s = { id: res.id, name: kind === 'shell' ? `shell · ${res.name}` : thread ? short(thread.title) : web ? 'on the web' : res.name, threadId: thread?.id, title: thread?.title, cwd: res.cwd, kind, profile: res.profile || PROFILES[0].id, term, fit, pane, status: 'idle', scanTimer: 0, scroll: 0, lastPrompt: '', pending: prompt || '', pendingTypeOnly: typeOnly, pendingTimer: 0, ask: null };
   term.onData((d) => deck.write(s.id, d));
   term.onResize(({ cols, rows }) => deck.resize(s.id, cols, rows));
   term.onBell(() => { if (active() !== s) toast(`${s.name} wants your attention`); pad.rumble(0.5, 0.7, 160); sfx('ask'); });
@@ -212,8 +225,10 @@ async function openSession({ cwd, kind = 'claude', prompt, thread, web, typeOnly
 
 function openLink(uri) {
   if (!/^https?:\/\//i.test(uri)) return;
-  deck.openUrl(uri);
-  toast('Opening the link in your browser…');
+  // In the browser of the profile the tab belongs to (links are clicked in the tab in front).
+  const p = profileOf(active()?.profile);
+  deck.openUrl(uri, p.id);
+  toast(multi() ? `Opening the link in ${p.name}’s browser…` : 'Opening the link in your browser…');
 }
 
 function byId(id) { return S.sessions.find((s) => s.id === id); }
@@ -353,7 +368,7 @@ deck.onSessionStatus?.((id, data) => {
   const s = byId(id);
   if (!s || !data) return;
   s.info = data;
-  if (data.rate_limits && Object.keys(data.rate_limits).length) S.limits = { ...data.rate_limits, at: Date.now() };
+  if (data.rate_limits && Object.keys(data.rate_limits).length) S.limitsBy[s.profile] = { ...data.rate_limits, at: Date.now() };
   if (s === active()) renderUsage();
 });
 
@@ -483,7 +498,7 @@ function renderUsage() {
     : s.status === 'asking' ? ['y', 'needs you']
       : s.status === 'working' ? ['b', `working${s.workSince ? ` · ${dur(Date.now() - s.workSince).replace(/^0m$/, '<1m')}` : ''}`]
         : s.status === 'exited' ? ['', 'session ended'] : ['g', 'ready'];
-  html += `<div class="w head"><div class="proj">${esc(s.cwd.split('/').pop() || s.cwd)}</div>
+  html += `<div class="w head"><div class="proj">${esc(s.cwd.split('/').pop() || s.cwd)}${ptag(s.profile, true)}</div>
     <div class="where">${esc(tilde(s.cwd).replace(/\/[^/]+$/, '') || '~')}</div>
     <div class="state ${state[0]}"><i></i>${state[1]}</div></div>`;
 
@@ -506,7 +521,7 @@ function renderUsage() {
 
   // What is left: context, 5-hour and weekly limits as three rings on one line.
   if (s.kind === 'claude') {
-    const cw = d?.context_window, L = S.limits;
+    const cw = d?.context_window, L = S.limitsBy[s.profile];
     const rings = [];
     if (cw && typeof cw.used_percentage === 'number') rings.push(ring('context', cw.used_percentage, cw.context_window_size && cw.total_input_tokens != null ? `${kTok(cw.context_window_size - cw.total_input_tokens)} free` : ''));
     if (L?.five_hour) rings.push(ring('5-hour', L.five_hour.used_percentage, resetShort(L.five_hour.resets_at)));
@@ -616,9 +631,10 @@ async function reopenTabs() {
   closeOverlay(true);
   let focus = -1;
   for (const t of tabs) {
-    const s = t.kind === 'shell' ? await openSession({ cwd: t.cwd, kind: 'shell' })
-      : t.conversation ? await openSession({ cwd: t.cwd, thread: { id: t.conversation, file: '', title: t.name || base(t.cwd) } })
-        : await openSession({ cwd: t.cwd });
+    const profile = t.profile || PROFILES[0].id;
+    const s = t.kind === 'shell' ? await openSession({ cwd: t.cwd, kind: 'shell', profile })
+      : t.conversation ? await openSession({ cwd: t.cwd, thread: { id: t.conversation, file: '', title: t.name || base(t.cwd) }, profile })
+        : await openSession({ cwd: t.cwd, profile });
     if (s && t.active) focus = S.sessions.indexOf(s);
   }
   if (!S.sessions.length) { openOverlay('home'); return true; }
@@ -678,7 +694,7 @@ async function gitFor(cwd, maxAge = 4000) {
 // ------------------------------------------------------------------ chrome
 function renderTabs() {
   const n = S.sessions.length;
-  $('tabs').innerHTML = S.sessions.map((s, i) => `<div class="tab ${s.status} ${i === S.active ? 'active' : ''}" data-tab="${i}"><span class="dot"></span>${esc(s.name)}<span class="x" data-close="${i}" title="Close">×</span></div>`).join('') +
+  $('tabs').innerHTML = S.sessions.map((s, i) => `<div class="tab ${s.status} ${i === S.active ? 'active' : ''} ${multi() ? 'pf' : ''}" data-tab="${i}" style="--pc:${profileOf(s.profile).color}"><span class="dot"></span>${ptag(s.profile)}${esc(s.name)}<span class="x" data-close="${i}" title="Close">×</span></div>`).join('') +
     (n > 1 ? `<span class="nav">${glyph('L1')}${glyph('R1')}</span>` : '');
 }
 $('tabs').addEventListener('click', (e) => {
@@ -746,7 +762,8 @@ function renderHud() {
       left = `${S.sessions.length} open · ${threads.length} recent`;
       hints = it?.kind === 'thread'
         ? [hint('DPAD', 'move'), hint('A', 'continue', 'A'), hint('R2', 'continue and say…', 'R2'), hint('X', 'new here', 'X'), hint('Y', 'changes', 'Y'), hint(['SELECT', 'B'], 'delete'), S.sessions.length ? hint('B', 'back', 'B') : '']
-        : S.homeView ? [hint('DPAD', 'move'), hint('A', it?.kind === 'theme' ? 'next theme' : it?.kind === 'textsize' ? 'bigger' : it?.kind === 'sounds' ? 'next' : it?.kind === 'back' ? 'back' : 'open', 'A'), it?.kind === 'theme' || it?.kind === 'textsize' || it?.kind === 'sounds' ? hint('X', it.kind === 'textsize' ? 'smaller' : 'previous', 'X') : '', hint('B', 'back', 'B')]
+        : S.homeView ? [hint('DPAD', 'move'), it?.kind === 'paccount' ? '' : hint('A', CYCLE[it?.kind]?.[0] || (it?.kind === 'back' ? 'back' : it?.kind === 'paddwork' ? 'add' : 'open'), 'A'), CYCLE[it?.kind] && it.kind !== 'profile' ? hint('X', CYCLE[it.kind][1], 'X') : '', hint('B', 'back', 'B')]
+        : it?.kind === 'profile' ? [hint('DPAD', 'move'), hint('A', 'switch profile', 'A'), hint(['L1', 'R1'], 'section'), hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : '']
         : it?.kind === 'web' ? [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', 'pick a session', 'A'), hint('R5', 'paste a link', 'R5'), S.sessions.length ? hint('B', 'back', 'B') : '']
         : [hint('DPAD', 'move'), hint(['L1', 'R1'], 'section'), hint('A', it?.kind === 'project' ? 'new conversation' : it?.kind === 'theme' ? 'next theme' : it?.kind === 'textsize' ? 'bigger' : it?.kind === 'restart' ? 'restart' : 'open', 'A'), it?.kind === 'theme' || it?.kind === 'textsize' || it?.kind === 'sounds' ? hint('X', it.kind === 'textsize' ? 'smaller' : 'previous', 'X') : '', it?.cwd ? hint('Y', 'changes', 'Y') : '', it?.kind === 'session' ? hint('X', 'close', 'X') : it?.cwd ? hint('X', 'shell here', 'X') : '', hint('SELECT', 'controls', 'SELECT'), S.sessions.length ? hint('B', 'back', 'B') : ''];
       break;
@@ -860,7 +877,7 @@ function openOverlay(name) {
   }
   S.overlay = name;
   $(name).hidden = false;
-  if (name === 'home') renderHome();
+  if (name === 'home') { if (multi() && !S.homeView && S.focus === 0) S.focus = 1; renderHome(); }
   if (name === 'help') renderHelp();
   if (name === 'wheel') renderWheel();
   if (name === 'tutorial') renderTut();
@@ -888,7 +905,7 @@ function closeOverlay(toSession = false) {
 // ------------------------------------------------------------------ home
 let projects = [];
 let threads = [];
-const SECTION = { session: 'Open now', thread: 'Recent conversations', web: 'Recent conversations', project: 'Projects', new: 'Start', install: 'Start', shell: 'Start', tutorial: 'More', config: 'More', fullscreen: 'More', restart: 'More', quit: 'More', settings: 'More' };
+const SECTION = { profile: 'Profile', session: 'Open now', thread: 'Recent conversations', web: 'Recent conversations', project: 'Projects', new: 'Start', install: 'Start', shell: 'Start', tutorial: 'More', config: 'More', fullscreen: 'More', restart: 'More', quit: 'More', settings: 'More' };
 const base = (p) => String(p || '').split('/').filter(Boolean).pop() || p;
 
 // Continues a saved conversation, or switches to it if it is already open.
@@ -899,10 +916,63 @@ async function continueThread(t, prompt) {
   await openSession({ cwd: t.cwd, thread: t, prompt });
 }
 
+if (!PROFILES.some((p) => p.id === S.prof)) S.prof = PROFILES.some((p) => p.id === localStorage.getItem('deckhand.profile')) ? localStorage.getItem('deckhand.profile') : PROFILES[0].id;
+function setHomeProfile(dir) {
+  const i = PROFILES.findIndex((p) => p.id === S.prof);
+  S.prof = PROFILES[(i + dir + PROFILES.length) % PROFILES.length].id;
+  try { localStorage.setItem('deckhand.profile', S.prof); } catch { /* private mode */ }
+  sfx('move');
+}
+async function setProfileBrowser(dir) {
+  if (!BROWSERS.length) await loadBrowsers();
+  const p = profileOf(S.prof);
+  const cur = BROWSERS.findIndex((b) => b.argv.join('\0') === (p.browser || []).join('\0'));
+  const next = BROWSERS[(cur + dir + BROWSERS.length) % BROWSERS.length];
+  if (!next) return;
+  const r = await deck.changeProfile({ id: p.id, browser: next.argv });
+  if (r?.error) { toast(r.error, true); return; }
+  PROFILES = r.profiles;
+  sfx('select');
+}
+async function addProfile() {
+  const r = await deck.changeProfile({ add: 'Work' });
+  if (r?.error) { toast(r.error, true); return; }
+  PROFILES = r.profiles;
+  S.prof = PROFILES[PROFILES.length - 1].id;
+  try { localStorage.setItem('deckhand.profile', S.prof); } catch { /* private mode */ }
+  sfx('select');
+  toast(`Added the ${profileOf(S.prof).name} profile. Pick its browser next.`);
+}
+// Settings that cycle through values with A/→ and X/←: what each direction says.
+const CYCLE = { theme: ['next theme', 'previous'], textsize: ['bigger', 'smaller'], sounds: ['next', 'previous'], pbrowser: ['next', 'previous'], profile: ['switch', 'switch'] };
+function cycleItem(it, dir) {
+  if (it.kind === 'theme') cycleTheme(dir);
+  else if (it.kind === 'textsize') stepZoom(dir);
+  else if (it.kind === 'sounds') cycleSounds(dir);
+  else if (it.kind === 'profile') { setHomeProfile(dir); renderHome(); return; }
+  else if (it.kind === 'pbrowser') { setProfileBrowser(dir).then(() => renderHome(false)); return; }
+  renderHome(false);
+}
+// The profile switch at the top of Home (and of settings) when there is more than one.
+function profileRow() {
+  const p = profileOf(S.prof);
+  const others = PROFILES.filter((x) => x.id !== p.id).map((x) => x.name).join(', ');
+  return { kind: 'profile', name: p.name, end: `⇄ ${others}`, about: `Home shows the <b>${esc(p.name)}</b> profile: its recent conversations and projects. New conversations and shells you start here use its Claude account and its browser. A project in a profile’s folder always opens with that profile, whichever Home shows. <b>A</b> or <b>←</b> <b>→</b>: switch profile.` };
+}
+
 // Settings live one level down, so Home stays about sessions and projects.
 function settingsItems() {
+  const p = profileOf(S.prof);
+  const pn = multi() ? `${p.name}: ` : '';
+  const profileItems = [
+    ...(multi() ? [profileRow()] : []),
+    { kind: 'pbrowser', name: `↗ ${pn}links open in`, end: p.browserLabel, about: `Now: <b>${esc(p.browserLabel)}</b>${(() => { const b = BROWSERS.find((x) => x.argv.join('\0') === (p.browser || []).join('\0')); return b?.sub ? ` (${esc(b.sub)})` : ''; })()}.<br><br>Web links from ${multi() ? `${esc(p.name)} sessions` : 'sessions'} open here: links you click, Claude Code’s sign-in page, and pages commands open (<code>gh</code>, <code>glab</code>, <code>xdg-open</code>). Pick the Chrome profile that is signed in to ${multi() ? `your ${esc(p.name.toLowerCase())} accounts` : 'your accounts'}, so GitLab, GitHub and the rest open already logged in. <b>A</b> or <b>→</b>: next · <b>X</b> or <b>←</b>: previous.${BROWSERS.length > 1 ? '' : ' <br><br>No Chrome, Chromium, Brave or Edge profiles found yet: install one (Discover) and sign in, and they show up here.'}<br><br>Claude in Chrome (letting Claude use the browser) works with one Chrome profile at a time: install its extension only in the profile you want Claude to use.` },
+    ...(multi() ? [{ kind: 'paccount', name: `◆ ${pn}Claude account`, end: p.signedIn ? 'signed in' : 'not signed in yet', about: `Its own Claude Code folder, <code>${esc(p.claudeDir)}</code>: its own sign-in, settings, memory and conversation history. ${p.signedIn ? 'Signed in.' : `Not signed in yet: open a conversation in a ${esc(p.name)} project and Claude Code asks you to sign in; the page opens in ${esc(p.name)}’s browser.`}<br><br>Projects: <code>${esc((p.projectRoots || []).join(', '))}</code>. Every folder in there opens as ${esc(p.name)}.${p.git ? ` Commits are made as ${esc([p.git.name, p.git.email].filter(Boolean).join(' · '))}.` : ' Set a git name and email for it in the settings file (<code>"git": { "name": …, "email": … }</code>) to commit as your work self.'}` }]
+      : [{ kind: 'paddwork', name: '+ add a work profile', about: 'Keeps work apart from personal: a second Claude account with its own history, a <code>~/Work</code> folder whose projects always open with it, and its own browser, so work links open in your work Chrome profile, already signed in. Tabs and Home show which profile you’re in. <b>A</b>: add it. Rename it, or add more, in the settings file.' }]),
+  ];
   return [
     { kind: 'back', name: '‹ back' },
+    ...profileItems,
     { kind: 'theme', name: '◐ theme', end: S.theme, about: 'Zed’s built-in themes. <b>A</b> or <b>→</b>: next theme · <b>X</b> or <b>←</b>: previous. It changes as you press, and Deckhand remembers it.' },
     { kind: 'textsize', name: 'Aa size', end: SIZES[S.size].name, about: 'Medium, Large, Extra large or Huge, each laid out for the Deck’s screen: the conversation grows most, the side panel stays slim. <b>A</b> or <b>→</b>: bigger · <b>X</b> or <b>←</b>: smaller. It changes as you press. In a session, hold <b>⧉</b> and press up or down to fine-tune only the terminal text.' },
     { kind: 'sounds', name: '♪ sounds', end: SOUND_NAME[soundMode], about: 'On: every sound, from button clicks to the chimes. Chimes only: just the chime when Claude finishes and the bells when it needs you. Off: silent. <b>A</b> or <b>→</b>: next · <b>X</b> or <b>←</b>: previous.' },
@@ -914,7 +984,7 @@ function settingsItems() {
   ];
 }
 function openSettings(on) {
-  if (on) { S.homePrevFocus = S.focus; S.homeView = 'settings'; S.focus = 1; }
+  if (on) { S.homePrevFocus = S.focus; S.homeView = 'settings'; S.focus = 1; loadBrowsers().then(() => { if (S.homeView === 'settings') renderHome(false); }); }
   else { S.homeView = ''; S.focus = S.homePrevFocus ?? 0; }
   sfx(on ? 'open' : 'back');
   renderHome(false);
@@ -924,13 +994,16 @@ function homeItems() {
   if (S.homeView === 'settings') return settingsItems();
   const live = new Set(S.sessions.map((s) => s.cwd));
   const liveThreads = new Set(S.sessions.map((s) => s.threadId).filter(Boolean));
-  const items = S.sessions.map((s, i) => ({ kind: 'session', i, name: s.name, cwd: s.cwd, status: s.status, session: s }));
-  for (const t of threads) if (!liveThreads.has(t.id)) items.push({ kind: 'thread', name: t.title, cwd: t.cwdExists ? t.cwd : '', thread: t, mtime: t.mtime });
+  // With profiles, Home lists one profile's conversations and projects; open tabs are all shown.
+  const mine = (id) => !multi() || (id || PROFILES[0].id) === S.prof;
+  const items = multi() ? [profileRow()] : [];
+  items.push(...S.sessions.map((s, i) => ({ kind: 'session', i, name: s.name, cwd: s.cwd, status: s.status, session: s })));
+  for (const t of threads) if (!liveThreads.has(t.id) && mine(t.profile)) items.push({ kind: 'thread', name: t.title, cwd: t.cwdExists ? t.cwd : '', thread: t, mtime: t.mtime });
   items.push({ kind: 'web', name: '☁ from another device', about: 'Continue a Claude Code session from your phone, laptop or claude.ai/code. <b>A</b> shows Claude Code’s own list of your cloud sessions, including ones other computers share with Remote Control (<code>claude --remote-control</code>); pick one with the D-pad and <b>A</b>. Got a link instead? <b>R5</b> pastes it. Claude may first ask whether to trust your home folder: that’s Claude Code’s own question.' });
   // Projects: git repositories in the project folders, plus folders recent conversations ran in.
   const seen = new Set(live);
-  const folders = [...projects.map((p) => ({ name: p.name, path: p.path, git: p.git, mtime: p.mtime }))];
-  for (const t of threads) if (t.cwdExists && t.cwd !== config.home) folders.push({ name: base(t.cwd), path: t.cwd, mtime: t.mtime });
+  const folders = [...projects.filter((p) => mine(p.profile)).map((p) => ({ name: p.name, path: p.path, git: p.git, mtime: p.mtime }))];
+  for (const t of threads) if (t.cwdExists && t.cwd !== config.home && mine(t.profile)) folders.push({ name: base(t.cwd), path: t.cwd, mtime: t.mtime });
   folders.sort((a, b) => b.mtime - a.mtime);
   for (const p of folders) if (!seen.has(p.path)) { seen.add(p.path); items.push({ kind: 'project', name: p.name, cwd: p.path, git: p.git, mtime: p.mtime }); }
   items.push(
@@ -962,7 +1035,12 @@ async function renderHome(refresh = true) {
       html += `<div class="row two ${i === S.focus ? 'focus' : ''}" data-i="${i}"><span class="tico">❯</span><span class="name">${esc(it.name)}<small>${esc(base(t.cwd))}${t.branch ? ` · ⎇ ${esc(t.branch)}` : ''}</small></span><span class="end">${ago(t.mtime)}</span></div>`;
       return;
     }
-    const status = it.kind === 'session' ? `<span class="badge ${it.status === 'asking' ? 'y' : it.status === 'working' ? 'b' : 'g'}">${it.status === 'asking' ? 'needs you' : it.status === 'exited' ? 'ended' : it.status === 'working' ? 'working' : 'ready'}</span>` : '';
+    if (it.kind === 'profile') {
+      const p = profileOf(S.prof);
+      html += `<div class="row prow ${i === S.focus ? 'focus' : ''}" data-i="${i}" style="--pc:${p.color}"><span class="pdot"></span><span class="name">${esc(p.name)}</span><span class="end">${esc(it.end)}</span></div>`;
+      return;
+    }
+    const status = it.kind === 'session' ? `${ptag(it.session.profile)}<span class="badge ${it.status === 'asking' ? 'y' : it.status === 'working' ? 'b' : 'g'}">${it.status === 'asking' ? 'needs you' : it.status === 'exited' ? 'ended' : it.status === 'working' ? 'working' : 'ready'}</span>` : '';
     const end = it.kind === 'project' ? ago(it.mtime) : it.end || '';
     const dot = it.kind === 'session' ? `<span class="dotc ${it.status}"></span>` : it.kind === 'project' ? '<span class="dotc"></span>' : '';
     html += `<div class="row ${i === S.focus ? 'focus' : ''}" data-i="${i}">${dot}<span class="name">${esc(it.name)}</span><span class="end">${status}${end}</span></div>`;
@@ -981,7 +1059,7 @@ async function renderHomeDetail() {
   if (!it.cwd) {
     el.innerHTML = `<div class="h1">${esc(it.name.replace(/^\W+\s*/, ''))}</div><p class="empty">${it.about || ''}</p>` +
       (!config.claudeFound && it.kind === 'shell' ? setupNote() : '') +
-      `<div class="actions"><span class="btn primary" data-act="A">${glyph('A')}${({ theme: 'next theme', textsize: 'bigger', sounds: 'next', usage: S.usagePanel ? 'turn off' : 'turn on', restart: 'restart', back: 'back' })[it.kind] || 'open'}</span>${({ theme: 'previous', textsize: 'smaller', sounds: 'previous' })[it.kind] ? `<span class="btn" data-act="X">${glyph('X')}${({ theme: 'previous', textsize: 'smaller', sounds: 'previous' })[it.kind]}</span>` : ''}</div>`;
+      `<div class="actions">${it.kind === 'paccount' ? '' : `<span class="btn primary" data-act="A">${glyph('A')}${CYCLE[it.kind]?.[0] || ({ usage: S.usagePanel ? 'turn off' : 'turn on', restart: 'restart', back: 'back', paddwork: 'add a work profile' })[it.kind] || 'open'}</span>`}${CYCLE[it.kind] && it.kind !== 'profile' ? `<span class="btn" data-act="X">${glyph('X')}${CYCLE[it.kind][1]}</span>` : ''}</div>`;
     return;
   }
   const want = it.cwd;
@@ -1087,10 +1165,10 @@ async function activateHome(alt = false) {
   }
   if (it.kind === 'new') { newProject(); return; }
   if (it.kind === 'tutorial') { startTutorial(); return; }
-  if (it.kind === 'theme') { cycleTheme(alt ? -1 : 1); renderHome(false); return; }
+  if (CYCLE[it.kind]) { cycleItem(it, alt ? -1 : 1); return; }
   if (it.kind === 'usage') { toggleUsage(); renderHome(false); return; }
-  if (it.kind === 'sounds') { cycleSounds(alt ? -1 : 1); renderHome(false); return; }
-  if (it.kind === 'textsize') { stepZoom(alt ? -1 : 1); renderHome(false); return; }
+  if (it.kind === 'paddwork') { await addProfile(); await loadBrowsers(); S.focus = 2; renderHome(); return; }
+  if (it.kind === 'paccount') { renderHome(false); return; }
   if (it.kind === 'shell') { closeOverlay(true); await openSession({ cwd: '~', kind: 'shell' }); return; }
   if (it.kind === 'install') { closeOverlay(true); if (await openSession({ cwd: '~', kind: 'shell', prompt: 'curl -fsSL https://claude.ai/install.sh | bash', typeOnly: true })) toast('Press A to run Claude Code’s installer'); return; }
   if (it.kind === 'web') { closeOverlay(true); await openSession({ cwd: '~', web: 'pick' }); return; }
@@ -1465,7 +1543,7 @@ function newProject() {
 }
 
 async function createProject(name) {
-  const res = await deck.createProject(name);
+  const res = await deck.createProject(name, S.prof);
   if (!res || res.error) { toast(res?.error || 'Could not create the project', true); return; }
   toast(res.existed ? `Opening ${res.name}` : `Created ${tilde(res.path)}`);
   await openSession({ cwd: res.path });
@@ -1708,9 +1786,7 @@ function overlayDown(b) {
   switch (S.overlay) {
     case 'home': {
       const it = homeItems()[S.focus];
-      if (it?.kind === 'theme' && ['A', 'X', 'LEFT', 'RIGHT'].includes(b)) { cycleTheme(b === 'A' || b === 'RIGHT' ? 1 : -1); renderHome(false); }
-      else if (it?.kind === 'textsize' && ['A', 'X', 'LEFT', 'RIGHT'].includes(b)) { stepZoom(b === 'A' || b === 'RIGHT' ? 1 : -1); renderHome(false); }
-      else if (it?.kind === 'sounds' && ['A', 'X', 'LEFT', 'RIGHT'].includes(b)) { cycleSounds(b === 'A' || b === 'RIGHT' ? 1 : -1); renderHome(false); }
+      if (CYCLE[it?.kind] && ['A', 'X', 'LEFT', 'RIGHT'].includes(b) && !(it.kind === 'profile' && b === 'X')) cycleItem(it, b === 'X' || b === 'LEFT' ? -1 : 1);
       else if (b === 'B' && pad.isHeld('SELECT') && it?.kind === 'thread') { S.selectCombo = true; requestDelete(it.thread); }
       else if (b === 'B' && S.homeView) openSettings(false);
       else if (b === 'R5' && it?.kind === 'web') openWebLink();
@@ -1979,6 +2055,12 @@ async function demoScreen(which) {
   if (which === 'tour') { startTutorial(); S.tut.i = +(params.get('step') || 4) - 1; renderTut(); return; }
   if (which === 'changes') { await openChanges('/home/deck/Projects/space-game'); return; }
   closeOverlay(true);
+  if (which === 'work') {
+    // Profiles preview (?profiles): a personal tab and a work tab, the work one in front.
+    await openSession({ cwd: '/home/deck/Projects/space-game' });
+    await openSession({ cwd: '/home/deck/Work/platform' });
+    return;
+  }
   const s = await openSession({ cwd: which === 'steps' ? '/home/deck/Projects/notes' : '/home/deck/Projects/space-game' });
   if (!s) return;
   await new Promise((r) => setTimeout(r, 600));

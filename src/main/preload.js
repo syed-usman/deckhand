@@ -6,7 +6,9 @@ const { contextBridge, ipcRenderer, webFrame } = require('electron');
 contextBridge.exposeInMainWorld('deck', {
   getConfig: () => ipcRenderer.invoke('config:get'),
   listProjects: () => ipcRenderer.invoke('projects:list'),
-  createProject: (name) => ipcRenderer.invoke('projects:create', name),
+  createProject: (name, profile) => ipcRenderer.invoke('projects:create', name, profile),
+  profileBrowsers: () => ipcRenderer.invoke('profiles:browsers'),
+  changeProfile: (change) => ipcRenderer.invoke('profiles:change', change),
   createSession: (opts) => ipcRenderer.invoke('session:create', opts),
   listThreads: () => ipcRenderer.invoke('threads:list'),
   deleteThread: (id, file) => ipcRenderer.invoke('threads:delete', id, file),
@@ -36,7 +38,7 @@ contextBridge.exposeInMainWorld('deck', {
   onSessionStatus: (fn) => ipcRenderer.on('session:status', (_e, id, data) => fn(id, data)),
   readClipboard: () => ipcRenderer.invoke('clipboard:read'),
   writeClipboard: (text) => ipcRenderer.send('clipboard:write', String(text)),
-  openUrl: (url) => ipcRenderer.send('app:open-url', String(url)),
+  openUrl: (url, profile) => ipcRenderer.send('app:open-url', String(url), profile ? String(profile) : undefined),
   diag: (line) => ipcRenderer.send('diag:log', String(line).slice(0, 2000)),
   selftestDone: (report) => ipcRenderer.send('selftest:done', report),
 });

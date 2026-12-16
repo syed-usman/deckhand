@@ -59,6 +59,7 @@ A Steam Deck is a capable Linux PC you can hold, but its on-screen keyboard is n
 - **Pick up where you left off.** Home lists recent Claude Code conversations, including ones started in a terminal or the Claude desktop app, with folder, branch and what you last said. <kbd>⧉</kbd> + <kbd>B</kbd> twice deletes one (it goes to the trash).
 - **Continue from another device.** Home → ☁ from another device lists your Claude Code cloud sessions, including ones your laptop or phone shares with Remote Control, and opens the one you pick on the Deck.
 - **Copy and paste.** <kbd>⧉</kbd> + <kbd>R5</kbd> copies the selected text or Claude's last reply; <kbd>R5</kbd> pastes.
+- **Work and personal, kept apart.** Profiles give each side its own Claude account, project folders, browser and git identity. A project in `~/Work` always opens with the work account, links from work tabs open in your work Chrome profile (already signed in to GitLab and the rest), and every tab shows which profile it belongs to. See [Profiles](#profiles).
 - **Tabs.** Several Claude sessions and shells side by side; <kbd>L1</kbd>/<kbd>R1</kbd> switch, and background tabs chime when Claude finishes or asks. Home → ⚙ settings → ♪ sounds turns the sounds off, or keeps only the chimes.
 
 **Made for the Deck**
@@ -151,7 +152,7 @@ More in [docs/architecture.md](docs/architecture.md).
   "claudeArgs": [],                         // extra CLI flags for every session
   "projectRoots": ["~/Projects", "~/code"], // folders listed on the Home screen
   "usagePanel": true, // side panel (plan, limits, git); gives Deckhand's sessions a status line command
-  "theme": "One Dark", // starting theme; changing it on Home is remembered over this; changing it on Home is remembered over this
+  "theme": "One Dark", // starting theme; changing it on Home is remembered over this
   "browser": ["flatpak", "run", "com.google.Chrome"], // links and sign-in; [] = system default
   "fullscreen": "auto",                     // true, false, or "auto" (when launched from Steam)
   "fontSize": 15,
@@ -168,6 +169,36 @@ Voice models: `Xenova/whisper-tiny.en` (fastest), `Xenova/whisper-base.en` (defa
 
 **Tip:** set Claude Code's notification channel to the terminal bell (in `/config`) and Deckhand will chime and rumble whenever Claude wants you, even in a background session.
 </details>
+
+### Profiles
+
+Use Deckhand for work and for your own projects without the two mixing. Each profile has:
+
+- **its own Claude account:** a separate Claude Code folder (`CLAUDE_CONFIG_DIR`), so sign-in, settings, memory and conversation history stay apart;
+- **its own project folders:** a project inside them always opens with that profile, whichever profile Home is showing, so a work repository can't end up in your personal account by mistake;
+- **its own browser:** links you click, Claude Code's sign-in page, and pages that `gh`, `glab` or `xdg-open` open from inside the session all go to that profile's browser, typically one of your Chrome profiles, already signed in;
+- **its own git identity**, if you give it one.
+
+To set one up: in Chrome, add a **Work** profile and sign in to your work accounts there. Then in Deckhand, Home → ⚙ settings → **+ add a work profile**. That creates `~/Work` and a Work profile using `~/.claude-work`. Pick **Work: links open in** → your Chrome work profile. Clone work repositories into `~/Work`; the first conversation there asks you to sign in to Claude with your work account, and the sign-in page opens in the work browser.
+
+Home shows one profile at a time: switch at the top of Home. Open tabs of every profile stay open, each with its profile's colour along the top and a name tag, and the side panel names the profile and shows that account's limits.
+
+In the settings file:
+
+```jsonc
+"profiles": [
+  { "name": "Personal" },  // the first is the default: the top-level projectRoots and browser, ~/.claude
+  { "name": "Work",
+    "claudeDir": "~/.claude-work",
+    "projectRoots": ["~/Work"],
+    "browser": ["flatpak", "run", "com.google.Chrome", "--profile-directory=Profile 1"],
+    "git": { "name": "Your Name", "email": "you@company.com" },
+    "env": { "GLAB_CONFIG_DIR": "~/.config/glab-work" },  // anything else the profile needs
+    "color": "#c678dd" }
+]
+```
+
+Claude in Chrome (letting Claude drive the browser) connects to one Chrome profile at a time, so install its extension only in the profile you want Claude to use. Check that your employer allows work code and your work Claude account on your own device.
 
 ## Troubleshooting
 

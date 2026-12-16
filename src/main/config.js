@@ -34,6 +34,14 @@ const DEFAULTS = {
   // Browser for links and Claude's sign-in page, e.g. ["flatpak", "run", "com.google.Chrome"].
   // Empty: the system default (xdg-open).
   browser: [],
+  // Profiles keep work and personal apart: each has its own Claude account (Claude Code folder),
+  // project folders and browser. Add one from Home → settings, or here, for example:
+  //   [{ "name": "Personal" },
+  //    { "name": "Work", "claudeDir": "~/.claude-work", "projectRoots": ["~/Work"],
+  //      "browser": ["flatpak", "run", "com.google.Chrome", "--profile-directory=Profile 1"],
+  //      "git": { "name": "Your Name", "email": "you@company.com" } }]
+  // The first is the default: it uses the settings above and owns every other folder.
+  profiles: [],
   rumble: true,
   sounds: true,
   voice: {
@@ -77,4 +85,16 @@ function loadConfig() {
   return { ...DEFAULTS, ...user, voice: { ...DEFAULTS.voice, ...(user.voice || {}) } };
 }
 
-module.exports = { loadConfig, configPath, DEFAULTS };
+// Changes the user's settings file in place (keeping everything else in it).
+function saveUserConfig(change) {
+  const file = configPath();
+  let user = {};
+  try { user = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (err) { if (err.code !== 'ENOENT') throw new Error(`Your settings file can't be read (${err.message}); fix it first`); }
+  change(user);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(user, null, 2) + '\n');
+  fs.renameSync(tmp, file);
+}
+
+module.exports = { loadConfig, configPath, saveUserConfig, DEFAULTS };

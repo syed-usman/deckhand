@@ -2,6 +2,8 @@
 // (~/.claude/projects/<folder>/<session id>.jsonl). Read-only, except that continuing a
 // conversation stored elsewhere (another Claude home, such as a distrobox with its own home
 // folder, or the Claude desktop app's) copies it into ~/.claude first, so the claude CLI finds it.
+// With profiles, each profile's Claude folder is read too, and every conversation is labelled
+// with the profile it belongs to.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -12,9 +14,10 @@ const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CHUNK = 1024 * 1024;
 const MAX_SCAN = 12 * CHUNK; // how far into a long transcript to look for a typed message
 
-// ~/.claude plus any one level down (e.g. ~/claude-box/.claude for a distrobox with its own home).
-function claudeHomes() {
-  const homes = [HOME_CLAUDE];
+// ~/.claude, each profile's Claude folder, and any .claude one level down (e.g. ~/claude-box/.claude
+// for a distrobox with its own home).
+function claudeHomes(own = []) {
+  const homes = [HOME_CLAUDE, ...own];
   try {
     for (const d of fs.readdirSync(os.homedir(), { withFileTypes: true })) {
       if (d.isDirectory() && !d.name.startsWith('.')) homes.push(path.join(os.homedir(), d.name, '.claude'));
@@ -63,10 +66,10 @@ function lines(text, dropFirst) {
   return out;
 }
 
-function describe(file, st, home) {
+function describe(file, st, home, owner) {
   const id = path.basename(file, '.jsonl');
   const size = st.size;
-  const t = { id, file, mtime: st.mtimeMs, size, external: home !== HOME_CLAUDE, title: '', first: '', last: '', cwd: '', branch: '', app: '' };
+  const t = { id, file, mtime: st.mtimeMs, size, external: !owner, profile: owner?.id || '', title: '', first: '', last: '', cwd: '', branch: '', app: '' };
   // From the end backwards, a megabyte at a time, until the last typed message turns up.
   for (let end = size, n = 0; end > 0 && n < MAX_SCAN && !t.last; n += CHUNK) {
     const start = Math.max(0, end - CHUNK);
@@ -98,9 +101,15 @@ function describe(file, st, home) {
   return t;
 }
 
-function list(limit = 30) {
+// profiles: from profiles.normalize; the first is the default (its folder is usually ~/.claude).
+function owner(profiles, home) {
+  return profiles.find((p) => same(p.claudeDir, home)) || (same(home, HOME_CLAUDE) && !profiles.length ? { id: '' } : null);
+}
+function same(a, b) { try { return fs.realpathSync(a) === fs.realpathSync(b); } catch { return path.resolve(a) === path.resolve(b); } }
+
+function list(limit = 30, profiles = []) {
   const files = [];
-  for (const home of claudeHomes()) {
+  for (const home of claudeHomes(profiles.map((p) => p.claudeDir))) {
     const root = path.join(home, 'projects');
     let dirs = [];
     try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch { continue; }
@@ -110,20 +119,22 @@ function list(limit = 30) {
       for (const n of names) {
         if (!n.endsWith('.jsonl') || !ID.test(n.slice(0, -6))) continue;
         const file = path.join(root, d.name, n);
-        try { const st = fs.statSync(file); if (st.size > 200) files.push({ file, st, home }); } catch { /* gone */ }
+        try { const st = fs.statSync(file); if (st.size > 200) files.push({ file, st, home, owner: owner(profiles, home) }); } catch { /* gone */ }
       }
     }
   }
   files.sort((a, b) => b.st.mtimeMs - a.st.mtimeMs);
   // Copies Deckhand made in ~/.claude of a conversation kept elsewhere: list the original.
-  const elsewhere = new Set(files.filter((f) => f.home !== HOME_CLAUDE).map((f) => path.basename(f.file)));
+  const elsewhere = new Set(files.filter((f) => !f.owner).map((f) => path.basename(f.file)));
   const out = [];
   const seen = new Set();
   for (const f of files) {
     if (out.length >= limit) break;
-    if (f.home === HOME_CLAUDE && elsewhere.has(path.basename(f.file))) continue;
+    if (f.owner && elsewhere.has(path.basename(f.file))) continue;
     try {
-      const t = describe(f.file, f.st, f.home);
+      const t = describe(f.file, f.st, f.home, f.owner);
+      // One kept elsewhere is continued by the default profile, which it gets copied into.
+      if (t && !t.profile && profiles.length) t.profile = profiles[0].id;
       if (t && !seen.has(t.id)) { seen.add(t.id); out.push(t); }
     } catch (e) { if (process.env.DECKHAND_DEBUG) console.error(e); }
   }
@@ -135,17 +146,17 @@ function projectKey(cwd) { return cwd.replace(/[^a-zA-Z0-9]/g, '-'); }
 
 // Arguments that continue a conversation. One kept elsewhere is copied into ~/.claude and forked,
 // so the original stays as it was and the copy can be refreshed safely next time.
-function prepareResume(id, file) {
+function prepareResume(id, file, profiles = []) {
   if (!ID.test(String(id))) return { error: 'bad conversation id' };
-  const all = list(500);
+  const all = list(500, profiles);
   const t = all.find((x) => x.id === id && x.file === file) || all.find((x) => x.id === id);
   if (!t) return { error: 'Conversation not found' };
   if (!t.cwdExists) return { error: `Its folder no longer exists: ${t.cwd || 'unknown'}` };
-  if (!t.external) return { cwd: t.cwd, args: ['--resume', id] };
-  const dir = path.join(HOME_CLAUDE, 'projects', projectKey(t.cwd));
+  if (!t.external) return { cwd: t.cwd, args: ['--resume', id], profile: t.profile };
+  const dir = path.join(profiles[0]?.claudeDir || HOME_CLAUDE, 'projects', projectKey(t.cwd));
   fs.mkdirSync(dir, { recursive: true });
   fs.copyFileSync(t.file, path.join(dir, `${id}.jsonl`));
-  return { cwd: t.cwd, args: ['--resume', id, '--fork-session'] };
+  return { cwd: t.cwd, args: ['--resume', id, '--fork-session'], profile: t.profile };
 }
 
 module.exports = { list, prepareResume, projectKey };

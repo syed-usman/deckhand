@@ -7,7 +7,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { loadConfig, configPath } = require('./config');
+const { loadConfig, configPath, saveUserConfig } = require('./config');
+const prof = require('./profiles');
 const gitInfo = require('./git');
 const threads = require('./threads');
 const host = require('./host');
@@ -38,6 +39,16 @@ protocol.registerSchemesAsPrivileged([
 
 let win = null;
 let config = null;
+let profiles = []; // from prof.normalize(config); the first is the default
+const SHIM_ROOT = () => path.join(path.dirname(configPath()), 'profiles');
+const profileById = (id) => profiles.find((p) => p.id === id) || null;
+function loadProfiles() {
+  profiles = prof.normalize(config);
+  const real = which('xdg-open', cleanEnv({ ...process.env }).PATH || '/usr/bin:/bin') || '/usr/bin/xdg-open';
+  for (const p of profiles) {
+    try { p.shimDir = prof.writeShims(p, SHIM_ROOT(), real); } catch (err) { p.shimDir = null; diag(`profile ${p.id}: could not write browser shims: ${err.message}`); }
+  }
+}
 const sessions = new Map(); // id -> { child, cwd }
 let nextId = 1;
 
@@ -74,21 +85,23 @@ function cleanEnv(env) {
   return env;
 }
 
-function browserCommand() {
-  return Array.isArray(config.browser) && config.browser.length ? config.browser.map(String) : ['xdg-open'];
+function browserCommand(p) {
+  const b = p ? p.browser : config.browser;
+  return Array.isArray(b) && b.length ? b.map(String) : ['xdg-open'];
 }
 
-// Opens a web link in the user's browser.
-function openUrl(url) {
+// Opens a web link in the browser of a profile (by id; the default profile's otherwise).
+function openUrl(url, profileId) {
   if (!/^https?:\/\//i.test(String(url))) return;
+  const p = profileById(profileId) || profiles[0];
   if (host.IN_FLATPAK) {
     // Sandboxed: the desktop portal opens the default browser; a chosen browser runs on the host.
-    if (!config.browser?.length) { shell.openExternal(url); return; }
-    const argv = host.hostArgv([...config.browser.map(String), url]);
+    if (!p?.browser.length) { shell.openExternal(url); return; }
+    const argv = host.hostArgv([...p.browser, url]);
     try { spawn(argv[0], argv.slice(1), { detached: true, stdio: 'ignore' }).on('error', () => shell.openExternal(url)).unref(); } catch { shell.openExternal(url); }
     return;
   }
-  const [cmd, ...args] = browserCommand();
+  const [cmd, ...args] = browserCommand(p);
   try {
     const child = spawn(cmd, [...args, url], { env: cleanEnv({ ...process.env }), detached: true, stdio: 'ignore' });
     child.on('error', () => shell.openExternal(url));
@@ -96,11 +109,17 @@ function openUrl(url) {
   } catch { shell.openExternal(url); }
 }
 
-function childEnv() {
+function childEnv(p = profiles[0]) {
   const env = { ...cleanEnv({ ...process.env }), TERM: 'xterm-256color', COLORTERM: 'truecolor', DECKHAND: '1' };
-  // Programs that open a browser themselves (Claude Code's sign-in) use $BROWSER when set.
-  if (config.browser?.length) env.BROWSER = config.browser.join(' ');
-  env.PATH = [...extraPath(), env.PATH || '/usr/bin:/bin'].join(path.delimiter);
+  // Inherited from whatever started Deckhand; the profile decides these.
+  for (const k of ['CLAUDE_CONFIG_DIR', 'BROWSER', 'GH_BROWSER']) delete env[k];
+  // The profile: its Claude folder, git name, and browser. Programs that open a browser
+  // themselves (Claude Code's sign-in, gh, glab, xdg-open) reach the profile's browser through
+  // $BROWSER and the small commands put first on PATH.
+  const pe = p ? prof.env(p, p.shimDir) : { env: {}, pathFront: [] };
+  Object.assign(env, pe.env);
+  if (!env.BROWSER && p?.browser.length) env.BROWSER = p.browser.join(' ');
+  env.PATH = [...pe.pathFront, ...extraPath(), env.PATH || '/usr/bin:/bin'].join(path.delimiter);
   // Electron sets these for itself; they confuse child processes.
   return env;
 }
@@ -114,8 +133,8 @@ function which(cmd, envPath) {
   return null;
 }
 
-function resolveClaude() {
-  const env = childEnv();
+function resolveClaude(p) {
+  const env = childEnv(p);
   const [cmd, ...rest] = config.claudeCommand;
   const found = host.IN_FLATPAK ? (cmd.includes('/') ? expand(cmd) : host.whichHost(cmd, extraPath())) : which(cmd, env.PATH);
   return found ? { argv: [found, ...rest, ...config.claudeArgs], env } : null;
@@ -129,7 +148,8 @@ function send(channel, ...args) {
 function listProjects() {
   const seen = new Set();
   const out = [];
-  for (const root of config.projectRoots.map(expand)) {
+  const roots = [...new Set(profiles.flatMap((p) => p.projectRoots))];
+  for (const root of roots) {
     let entries = [];
     try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { continue; }
     for (const e of entries) {
@@ -142,24 +162,24 @@ function listProjects() {
       const isGit = fs.existsSync(path.join(full, '.git'));
       // In the home folder itself only git repositories count (not Music, Downloads…).
       if (!isGit && root === os.homedir()) continue;
-      out.push({ name: e.name, path: full, root, git: isGit, mtime });
+      out.push({ name: e.name, path: full, root, git: isGit, mtime, profile: prof.forPath(profiles, full).id });
     }
   }
   out.sort((a, b) => b.mtime - a.mtime);
   return out.slice(0, 60);
 }
 
-// Turns a spoken name ("Space Game.") into a folder under the first project root.
-function createProject(spoken) {
+// Turns a spoken name ("Space Game.") into a folder under the profile's first project root.
+function createProject(spoken, profileId) {
   const slug = String(spoken || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
   if (!slug) return { error: 'That name has no letters or numbers in it' };
-  const roots = config.projectRoots.map(expand).filter((r) => r !== os.homedir());
+  const roots = (profileById(profileId) || profiles[0]).projectRoots.filter((r) => r !== os.homedir());
   const root = roots.find((r) => fs.existsSync(r)) || roots[0] || path.join(os.homedir(), 'Projects');
   const dir = path.join(root, slug);
   const existed = fs.existsSync(dir);
   fs.mkdirSync(dir, { recursive: true });
-  return { path: dir, name: slug, existed };
+  return { path: dir, name: slug, existed, profile: prof.forPath(profiles, dir).id };
 }
 
 // ---------------------------------------------------------------- restart and reopen
@@ -184,7 +204,7 @@ function conversationOf(sid, reported) {
   if (reported && ID.test(reported)) return reported;
   const s = sessions.get(sid);
   if (!s) return null;
-  const dir = path.join(os.homedir(), '.claude', 'projects', threads.projectKey(s.cwd));
+  const dir = path.join((profileById(s.profile) || profiles[0]).claudeDir, 'projects', threads.projectKey(s.cwd));
   let best = null;
   try {
     for (const f of fs.readdirSync(dir)) {
@@ -201,7 +221,7 @@ function restart(tabs) {
   for (const t of Array.isArray(tabs) ? tabs : []) {
     const s = sessions.get(t.sid);
     if (!s) continue;
-    list.push({ kind: s.kind, cwd: s.cwd, name: String(t.name || '').slice(0, 80), active: !!t.active, conversation: s.kind === 'claude' ? conversationOf(t.sid, t.conversation) : null });
+    list.push({ kind: s.kind, cwd: s.cwd, profile: s.profile, name: String(t.name || '').slice(0, 80), active: !!t.active, conversation: s.kind === 'claude' ? conversationOf(t.sid, t.conversation) : null });
   }
   try { fs.writeFileSync(RESTORE_FILE(), JSON.stringify({ at: Date.now(), tabs: list })); } catch (err) { return { error: err.message }; }
   const args = process.argv.slice(1).filter((a) => a !== '--selftest');
@@ -240,7 +260,7 @@ function takeRestore() {
 const activityCache = new Map(); // file -> { size, data }
 function activity(file) {
   const none = { recent: [], plan: null, background: [] };
-  if (!file || !file.endsWith('.jsonl') || !path.resolve(file).includes(`${path.sep}.claude${path.sep}projects${path.sep}`)) return none;
+  if (!file || !prof.isTranscript(profiles, file)) return none;
   let fd;
   try {
     fd = fs.openSync(file, 'r');
@@ -353,19 +373,25 @@ function activity(file) {
 }
 
 // ---------------------------------------------------------------- sessions
-function createSession({ cwd, cols, rows, kind, resume, web }) {
+function createSession({ cwd, cols, rows, kind, resume, web, profile }) {
   // kind "shell": a plain login shell (install/sign in to Claude Code, git, anything else).
   const shellArgv = host.IN_FLATPAK ? ['sh', '-c', 'exec "${SHELL:-/bin/bash}" -l'] : [process.env.SHELL || '/bin/bash', '-l'];
-  const resolved = kind === 'shell' ? { argv: shellArgv, env: childEnv() } : resolveClaude();
-  if (!resolved) return { error: 'claude-not-found', command: config.claudeCommand.join(' ') };
   // resume: continue a saved conversation (its id and transcript file from threads:list).
+  // It runs as the profile it was saved by.
+  let r = null;
   if (resume && kind !== 'shell') {
-    let r;
-    try { r = threads.prepareResume(resume.id, resume.file); } catch (err) { r = { error: err.message }; }
+    try { r = threads.prepareResume(resume.id, resume.file, profiles); } catch (err) { r = { error: err.message }; }
     if (r.error) return { error: 'resume', message: r.error };
     cwd = r.cwd;
-    resolved.argv = [...resolved.argv, ...r.args];
   }
+  // The profile: a saved conversation's own; a folder that belongs to a profile always runs as it;
+  // anything else (the home folder, a shell from Home) as the profile asked for.
+  const byFolder = prof.forPath(profiles, cwd || '~');
+  const asked = profileById(profile);
+  const p = profileById(r?.profile) || (asked && byFolder.isDefault && (!cwd || expand(cwd) === os.homedir()) ? asked : byFolder);
+  const resolved = kind === 'shell' ? { argv: shellArgv, env: childEnv(p) } : resolveClaude(p);
+  if (!resolved) return { error: 'claude-not-found', command: config.claudeCommand.join(' ') };
+  if (r) resolved.argv = [...resolved.argv, ...r.args];
   // web: a Claude Code on the web session (its claude.ai/code link or id), opened here with --cloud.
   if (web && kind !== 'shell' && !resume) {
     const ref = String(web).trim();
@@ -390,7 +416,8 @@ function createSession({ cwd, cols, rows, kind, resume, web }) {
   if (host.IN_FLATPAK) {
     const e = resolved.env;
     const pick = { TERM: e.TERM, COLORTERM: e.COLORTERM, DECKHAND: '1', DECKHAND_STATUS_FILE: e.DECKHAND_STATUS_FILE, BROWSER: e.BROWSER };
-    argv = host.hostArgv(['sh', '-c', 'export PATH="$0:$PATH"; exec "$@"', extraPath().join(':'), ...argv], { cwd: dir, env: pick });
+    for (const k of Object.keys(prof.env(p, p.shimDir).env)) pick[k] = e[k];
+    argv = host.hostArgv(['sh', '-c', 'export PATH="$0:$PATH"; exec "$@"', [...(p.shimDir ? [p.shimDir] : []), ...extraPath()].join(':'), ...argv], { cwd: dir, env: pick });
   }
   const child = spawn('python3', [BRIDGE, String(cols | 0 || 120), String(rows | 0 || 36), ...argv], {
     cwd: dir,
@@ -418,18 +445,45 @@ function createSession({ cwd, cols, rows, kind, resume, web }) {
     send('session:exit', id, code);
   });
   child.on('error', (err) => send('session:data', id, new TextEncoder().encode(`\r\nDeckhand: ${err.message}\r\n`)));
-  sessions.set(id, { child, cwd: dir, kind: kind === 'shell' ? 'shell' : 'claude', started: Date.now() });
-  return { id, cwd: dir, name: path.basename(dir) || dir };
+  sessions.set(id, { child, cwd: dir, kind: kind === 'shell' ? 'shell' : 'claude', started: Date.now(), profile: p.id });
+  return { id, cwd: dir, name: path.basename(dir) || dir, profile: p.id };
 }
 
-ipcMain.handle('config:get', () => ({ ...config, configPath: configPath(), claudeFound: !!resolveClaude(), home: os.homedir() }));
+ipcMain.handle('config:get', () => ({ ...config, configPath: configPath(), claudeFound: !!resolveClaude(), home: os.homedir(), profiles: profileList() }));
+// Profiles for the UI: what each is, whether its Claude account is signed in, and its browser.
+function profileList() {
+  return profiles.map((p) => ({ id: p.id, name: p.name, color: p.color, isDefault: p.isDefault, claudeDir: prof.contract(p.claudeDir), projectRoots: p.projectRoots.map(prof.contract), browser: p.browser, browserLabel: prof.browserLabel(p.browser), signedIn: prof.signedIn(p), git: p.git }));
+}
+ipcMain.handle('profiles:list', () => profileList());
+ipcMain.handle('profiles:browsers', () => prof.browsers());
+// Changes from the settings list: add a second profile, or set a profile's browser.
+ipcMain.handle('profiles:change', (_e, change) => {
+  try {
+    const list = profiles.map(prof.toConfig);
+    if (change?.add) {
+      const name = String(change.add).slice(0, 24) || 'Work';
+      if (profiles.some((p) => p.name.toLowerCase() === name.toLowerCase())) return { error: `There is already a ${name} profile` };
+      const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'work';
+      list.push({ name, color: prof.COLORS[list.length % prof.COLORS.length], claudeDir: `~/.claude-${id}`, projectRoots: [`~/${name}`], browser: [] });
+      fs.mkdirSync(expand(`~/${name}`), { recursive: true });
+    } else if (change?.id && Array.isArray(change.browser)) {
+      const i = profiles.findIndex((p) => p.id === change.id);
+      if (i < 0) return { error: 'No such profile' };
+      list[i].browser = change.browser.map(String);
+    } else return { error: 'Nothing to change' };
+    saveUserConfig((u) => { u.profiles = list; });
+    config = loadConfig();
+    loadProfiles();
+    return { ok: true, profiles: profileList() };
+  } catch (err) { return { error: err.message }; }
+});
 ipcMain.handle('projects:list', () => listProjects());
 ipcMain.handle('claude:check', () => !!resolveClaude());
 ipcMain.handle('session:activity', (_e, id) => activity(sessions.get(id)?.transcript));
 // Claude's last reply in a session, as plain text, for copying.
 ipcMain.handle('session:last-reply', (_e, id) => {
   const file = sessions.get(id)?.transcript;
-  if (!file || !file.endsWith('.jsonl') || !path.resolve(file).includes(`${path.sep}.claude${path.sep}projects${path.sep}`)) return '';
+  if (!file || !prof.isTranscript(profiles, file)) return '';
   try {
     const size = fs.statSync(file).size, len = Math.min(size, 2 * 1024 * 1024);
     const fd = fs.openSync(file, 'r');
@@ -457,12 +511,12 @@ ipcMain.handle('session:last-reply', (_e, id) => {
 ipcMain.handle('github:status', (_e, cwd, branch) => github.status(expand(cwd), branch));
 ipcMain.handle('clipboard:read', () => clipboard.readText() || clipboard.readText('selection'));
 ipcMain.on('clipboard:write', (_e, text) => { clipboard.writeText(String(text)); });
-ipcMain.on('app:open-url', (_e, url) => openUrl(url));
+ipcMain.on('app:open-url', (_e, url, profileId) => openUrl(url, profileId));
 // Deletes a saved conversation: its transcript (and the folder Claude Code keeps beside it) go to
 // the system trash, so it can be got back. Only files inside a .claude/projects folder.
 ipcMain.handle('threads:delete', async (_e, id, file) => {
   const f = path.resolve(String(file || ''));
-  if (!/^[\w-]{8,100}$/.test(String(id)) || path.basename(f) !== `${id}.jsonl` || !f.includes(`${path.sep}.claude${path.sep}projects${path.sep}`)) return { error: 'Not a Claude Code conversation' };
+  if (!/^[\w-]{8,100}$/.test(String(id)) || path.basename(f) !== `${id}.jsonl` || !prof.isTranscript(profiles, f)) return { error: 'Not a Claude Code conversation' };
   try {
     await shell.trashItem(f);
     const side = f.replace(/\.jsonl$/, '');
@@ -470,9 +524,9 @@ ipcMain.handle('threads:delete', async (_e, id, file) => {
     return { ok: true };
   } catch (err) { return { error: err.message }; }
 });
-ipcMain.handle('threads:list', () => { try { return threads.list(config.recentConversations || 12); } catch { return []; } });
+ipcMain.handle('threads:list', () => { try { return threads.list(config.recentConversations || 24, profiles); } catch { return []; } });
 ipcMain.handle('session:create', (_e, opts) => createSession(opts || {}));
-ipcMain.handle('projects:create', (_e, spoken) => createProject(spoken));
+ipcMain.handle('projects:create', (_e, spoken, profileId) => createProject(spoken, profileId));
 ipcMain.on('session:write', (_e, id, data) => sessions.get(id)?.child.stdin.write(data));
 ipcMain.on('session:resize', (_e, id, cols, rows) => sessions.get(id)?.child.stdio[3].write(`resize ${cols | 0} ${rows | 0}\n`));
 ipcMain.on('session:kill', (_e, id) => sessions.get(id)?.child.kill('SIGHUP'));
@@ -622,6 +676,7 @@ function runSelftest() {
 
 app.whenReady().then(() => {
   config = loadConfig();
+  loadProfiles();
   serveApp();
   const allow = new Set(['media', 'microphone']);
   session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(allow.has(perm)));

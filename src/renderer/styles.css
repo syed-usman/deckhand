@@ -43,6 +43,16 @@ code { font: 600 .95em var(--mono); color: var(--yellow); }
 .tab.exited .dot { background: var(--line-no); }
 .tab .x { margin-left: 2px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 4px; color: var(--faint); font-size: 17px; line-height: 1; }
 .tab .x:hover, .tab .x:active { background: var(--hover); color: var(--text); }
+/* profiles: each tab carries its profile's colour along the top; Home and the panel name it */
+.tab.pf { box-shadow: inset 0 2px 0 color-mix(in srgb, var(--pc) 70%, transparent); }
+.tab.pf.active { box-shadow: inset 0 3px 0 var(--pc); }
+.ptag { display: inline-block; padding: 1px 7px; border-radius: 9px; font: 600 11px/1.5 var(--sans); letter-spacing: .02em; color: var(--pc); background: color-mix(in srgb, var(--pc) 16%, transparent); border: 1px solid color-mix(in srgb, var(--pc) 45%, transparent); vertical-align: 2px; white-space: nowrap; }
+.tab .ptag { margin-right: -2px; }
+.usage .proj .ptag { margin-left: 8px; }
+.row .end .ptag { margin-right: 8px; }
+.row.prow { border-left: 3px solid var(--pc); background: color-mix(in srgb, var(--pc) 8%, transparent); }
+.row.prow .name { color: var(--strong); font-weight: 600; }
+.row.prow .pdot { width: 10px; height: 10px; border-radius: 3px; background: var(--pc); flex: none; }
 .tabs .nav { display: flex; align-items: center; gap: 4px; padding: 0 10px; }
 @keyframes pulse { 50% { opacity: .35; } }
 
